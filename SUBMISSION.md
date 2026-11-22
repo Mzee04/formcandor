@@ -24,7 +24,7 @@ The model extracts structured rules one clause at a time. Zod validates the resp
 
 ## Accomplishments that we're proud of
 
-We built the diagnostics page, hybrid extraction, validation and comparison, the analyzer and preview, replay, and both report exports during the submission period. The live Chrome on-device check produced the expected results for all four samples. Signup had four findings, Phone and postal code had three, File upload had four, and Clean request form had zero. Diagnostics also passed with on-device responses in C and D and a cloud response in E.
+We built the diagnostics page, hybrid extraction, validation and comparison, the analyzer and preview, replay, and both report exports during the submission period. We verified automatic cloud fallback live in Chrome using the dev-only `?simulateNoNano=1` switch. All four samples showed **Cloud fallback** and matched the live on-device findings. Signup password had four findings, Phone and postal code had three, File upload had four, and Clean request form had zero. Diagnostics also passed with on-device responses in C and D and a cloud response in E.
 
 ## What we learned
 
@@ -32,7 +32,7 @@ Small prompts made it easier to see which instruction a model missed. An exact q
 
 ## What's next for FormCandor
 
-Verify automatic cloud fallback when Nano is unavailable. Expand the deterministic checks for more HTML patterns and add a way to capture a form from the page under review. Test more instruction languages against Chrome's supported model options.
+Expand the deterministic checks for more HTML patterns and add a way to capture a form from the page under review. Test more instruction languages against Chrome's supported model options.
 
 ## Built with
 
@@ -40,6 +40,5 @@ Firebase AI Logic, Firebase App Check, Gemini Nano, Gemini API, Chrome Prompt AP
 
 ## Pending for submission
 
-- A live check of **automatic hybrid fallback** in a Chrome profile where Nano is unavailable. The cloud-only Diagnostics test has passed.
-- A public source repository and a judge testing link or build.
+- A public source repository, production App Check setup, and a deployed judge link. The Firebase Hosting configuration is ready.
 - The public demo video and final Devpost submission. Use the demo script and keep the video within three minutes. [Official submission rules](https://firebasehybridaihackathon.devpost.com/rules)
