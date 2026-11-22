@@ -30,6 +30,14 @@ export function mountAnalyzer() {
   document.querySelector<HTMLAnchorElement>("#setup-guide")!.href = setupGuide;
   for (const { id, label } of samples) sample.add(new Option(label, id));
 
+  const simulateNoNano = import.meta.env.DEV
+    && new URLSearchParams(window.location.search).get("simulateNoNano") === "1";
+  if (simulateNoNano) {
+    // Firebase's Chrome adapter reads this same method when choosing an inference path.
+    const languageModel = getLanguageModel();
+    if (languageModel) languageModel.availability = async () => "unavailable";
+  }
+
   let setup: FirebaseSetup;
   try {
     setup = setupFirebase();
@@ -89,7 +97,7 @@ export function mountAnalyzer() {
     } catch {
       availability = "unavailable";
     }
-    deviceStatus.textContent = `On-device: ${availability}`;
+    deviceStatus.textContent = `On-device: ${availability}${simulateNoNano ? " (simulated)" : ""}`;
     deviceStatus.dataset.availability = availability;
     updateControls();
   }

@@ -44,7 +44,7 @@ Form HTML is parsed and previewed in your browser. When Gemini Nano is available
 
 | Command | What it runs |
 | --- | --- |
-| `npm test` | 126 tests across 16 files, including the analyzer, Diagnostics, and the four sample forms |
+| `npm test` | 129 tests across 17 files, including the analyzer, Diagnostics, and the four sample forms |
 | `npm run typecheck` | TypeScript checks |
 | `npm run check:words` | Project wording check |
 | `npm run build` | Production build for the analyzer and Diagnostics |
