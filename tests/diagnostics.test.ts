@@ -3,6 +3,7 @@ import type { FirebaseApp } from "firebase/app";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import diagnosticsHtml from "../spike.html?raw";
 import { createDownloadModel, createRulesModel, prepareDeviceModel, runRulesPrompt } from "../src/ai/model";
+import { sampleInstruction } from "../src/ai/prompt";
 import { setupFirebase } from "../src/firebase";
 import { mountDiagnostics } from "../src/spike";
 
@@ -19,6 +20,8 @@ const app = {} as FirebaseApp;
 const rawRules = JSON.stringify({
   rules: [{ kind: "length", min: 12, max: 20, quote: "12–20 characters" }],
 });
+const digitRule = { kind: "charset", values: ["digit"], quote: "include a number" };
+const emptyRules = '{"rules":[]}';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -74,28 +77,63 @@ it("keeps the on-device-only check from running when the Prompt API is absent", 
 it("shows local results and renders the response as text", async () => {
   vi.mocked(setupFirebase).mockReturnValue({ mode: "debug", app });
   const text = rawRules.replace("12–20 characters", "<img src=x onerror=alert(1)>");
-  vi.mocked(runRulesPrompt).mockResolvedValue({ text, inferenceSource: "ON_DEVICE" });
+  vi.mocked(runRulesPrompt)
+    .mockResolvedValueOnce({ text, inferenceSource: "ON_DEVICE" })
+    .mockResolvedValueOnce({ text: emptyRules, inferenceSource: "ON_DEVICE" });
 
   mountDiagnostics();
   const output = press("test-device");
-  await vi.waitFor(() => expect(output.textContent).toContain("Zod: Valid (1 rule)"));
+  await vi.waitFor(() => expect(output.textContent).toContain("Zod: Valid (2 clause responses)"));
   expect(output.textContent).toContain("Inference source: ON_DEVICE");
+  expect(output.textContent).toContain("Quote check: 1 model rule discarded");
   expect(output.textContent).toContain(text);
   expect(output.querySelector("img")).toBeNull();
   expect(createRulesModel).toHaveBeenCalledWith(app, InferenceMode.ONLY_ON_DEVICE);
   expect(prepareDeviceModel).toHaveBeenCalledBefore(vi.mocked(runRulesPrompt));
 });
 
-it("shows the hybrid result without waiting for a model download", async () => {
+it("restores the missing digit rule on device and reports its source", async () => {
+  vi.mocked(setupFirebase).mockReturnValue({ mode: "debug", app });
+  vi.mocked(runRulesPrompt)
+    .mockResolvedValueOnce({ text: rawRules, inferenceSource: "ON_DEVICE" })
+    .mockResolvedValueOnce({ text: emptyRules, inferenceSource: "ON_DEVICE" });
+
+  mountDiagnostics();
+  const output = press("test-device");
+  await vi.waitFor(() => expect(output.textContent).toContain("Sample coverage: Pass"));
+  expect(output.textContent).toContain("Pattern fallback: 1 rule");
+  expect(output.textContent).toContain('"source": "pattern"');
+  expect(output.textContent).toContain('"quote": "include a number"');
+});
+
+it("shows both hybrid routes without waiting for a model download", async () => {
   vi.mocked(setupFirebase).mockReturnValue({ mode: "debug", app });
   vi.mocked(prepareDeviceModel).mockImplementation(() => new Promise<void>(() => {}));
-  vi.mocked(runRulesPrompt).mockResolvedValue({ text: rawRules, inferenceSource: "IN_CLOUD" });
+  vi.mocked(runRulesPrompt)
+    .mockResolvedValueOnce({ text: rawRules, inferenceSource: "IN_CLOUD" })
+    .mockResolvedValueOnce({ text: `{"rules":[${JSON.stringify(digitRule)}]}`, inferenceSource: "ON_DEVICE" });
 
   mountDiagnostics();
   const output = press("test-hybrid");
-  await vi.waitFor(() => expect(output.textContent).toContain("Inference source: IN_CLOUD"));
+  await vi.waitFor(() => expect(output.textContent).toContain("Inference source: MIXED (IN_CLOUD, ON_DEVICE)"));
+  expect(output.textContent).toContain("Sample coverage: Pass");
+  expect(output.textContent).toContain("Pattern fallback: 0 rules");
   expect(createRulesModel).toHaveBeenCalledWith(app, InferenceMode.PREFER_ON_DEVICE);
   expect(prepareDeviceModel).toHaveBeenCalledBefore(vi.mocked(runRulesPrompt));
+});
+
+it("keeps the cloud-only comparison as one call with the full sample", async () => {
+  vi.mocked(setupFirebase).mockReturnValue({ mode: "debug", app });
+  const text = JSON.stringify({ rules: [...JSON.parse(rawRules).rules, digitRule] });
+  vi.mocked(runRulesPrompt).mockResolvedValue({ text, inferenceSource: "IN_CLOUD" });
+
+  mountDiagnostics();
+  const output = press("test-cloud");
+  await vi.waitFor(() => expect(output.textContent).toContain("Sample coverage: Pass"));
+  expect(output.textContent).toContain("Inference source: IN_CLOUD");
+  expect(runRulesPrompt).toHaveBeenCalledOnce();
+  const [, prompt] = vi.mocked(runRulesPrompt).mock.calls[0];
+  expect(JSON.parse(prompt.split("\n").at(-2)!)).toBe(sampleInstruction);
 });
 
 it("shows a cloud error with credentials redacted", async () => {

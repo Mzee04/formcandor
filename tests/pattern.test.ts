@@ -2,17 +2,17 @@ import { expect, it } from "vitest";
 import { analyzePattern } from "../src/compare/pattern";
 
 it.each([
-  ["\\d{5}", 5, 5, ["digit"], ["digit"], false],
-  ["^[0-9]{2,4}$", 2, 4, ["digit"], ["digit"], false],
-  [".{8,16}", 8, 16, null, [], true],
-  ["[A-Za-z0-9]+", 1, undefined, ["digit", "letter"], [], false],
-  ["[A-Z]{2,}", 2, undefined, ["letter"], ["letter"], false],
-  ["^\\+?[0-9]{10}$", 10, 11, ["digit", "symbol"], ["digit"], true],
-  ["\\+\\d{10}", 11, 11, ["digit", "symbol"], ["digit", "symbol"], true],
-] as const)("derives bounds and character classes for %s", (pattern, min, max, allowed, required, plus) => {
+  ["\\d{5}", 5, 5, ["digit"], ["digit"], false, []],
+  ["^[0-9]{2,4}$", 2, 4, ["digit"], ["digit"], false, []],
+  [".{8,16}", 8, 16, null, [], true, ["uppercase_letter", "lowercase_letter"]],
+  ["[A-Za-z0-9]+", 1, undefined, ["digit", "letter"], [], false, ["uppercase_letter", "lowercase_letter"]],
+  ["[A-Z]{2,}", 2, undefined, ["letter"], ["letter"], false, ["uppercase_letter"]],
+  ["^\\+?[0-9]{10}$", 10, 11, ["digit", "symbol"], ["digit"], true, []],
+  ["\\+\\d{10}", 11, 11, ["digit", "symbol"], ["digit", "symbol"], true, []],
+] as const)("derives bounds and character classes for %s", (pattern, min, max, allowed, required, plus, letterCases) => {
   expect(analyzePattern(pattern)).toEqual({
     min, max, allowed: allowed === null ? null : new Set(allowed),
-    required: new Set(required), allowsLeadingPlus: plus,
+    required: new Set(required), allowsLeadingPlus: plus, letterCases: new Set(letterCases),
   });
 });
 

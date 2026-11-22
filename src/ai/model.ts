@@ -62,7 +62,12 @@ export function createDownloadModel(): GenerativeModel {
   return createRulesModel(app, InferenceMode.ONLY_ON_DEVICE);
 }
 
-export async function runRulesPrompt(model: GenerativeModel, prompt: string) {
+export interface RulePromptResult {
+  text: string;
+  inferenceSource: "ON_DEVICE" | "IN_CLOUD" | "UNREPORTED";
+}
+
+export async function runRulesPrompt(model: GenerativeModel, prompt: string): Promise<RulePromptResult> {
   const { response } = await model.generateContent(prompt);
   const source = response.inferenceSource;
   const inferenceSource = source === InferenceSource.ON_DEVICE

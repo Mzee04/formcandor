@@ -8,10 +8,11 @@ function escapeMarkdown(text: string): string {
 
 export function buildMarkdownReport(findings: readonly Finding[]): string {
   const blocks = findings.map((finding) => {
-    const { fieldId, severity, type, quote, enforced, explanation, suggestedFix } = finding;
+    const { fieldId, severity, type, quote, source, enforced, explanation, suggestedFix } = finding;
     return [
       `## ${escapeMarkdown(fieldId)} · ${severity} · ${type.replaceAll("_", " ")}`,
       quote ? `- Says “${escapeMarkdown(quote)}”` : "- Copy has no matching instruction",
+      ...(source ? [`- Rule source \`${source}\``] : []),
       enforced.length > 0 ? `- HTML ${enforced.map(escapeMarkdown).join(", ")}` : "- HTML has no comparable attribute",
       `- ${escapeMarkdown(explanation)}`,
       `- **Suggested fix** ${escapeMarkdown(suggestedFix)}`,

@@ -108,6 +108,9 @@ export const rulesSchema = z.strictObject({
 
 export type StatedRule = z.infer<typeof rulesSchema>["rules"][number];
 
+// Source metadata is assigned locally after the response passes the model schema.
+export type SourcedStatedRule = StatedRule & { source?: "pattern" };
+
 export function parseModelText(text: string) {
   let parsed: unknown;
   try {

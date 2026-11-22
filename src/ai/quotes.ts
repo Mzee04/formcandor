@@ -20,9 +20,9 @@ function fold(source: string) {
   return { text, starts, ends };
 }
 
-export function filterQuotedRules(rules: readonly StatedRule[], snippets: readonly string[]) {
+export function filterQuotedRules<Rule extends StatedRule>(rules: readonly Rule[], snippets: readonly string[]) {
   const sources = snippets.map((original) => ({ original, ...fold(original) }));
-  const accepted: StatedRule[] = [];
+  const accepted: Rule[] = [];
   for (const rule of rules) {
     const quote = fold(rule.quote).text;
     if (!quote) continue;

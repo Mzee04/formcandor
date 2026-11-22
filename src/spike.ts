@@ -1,7 +1,8 @@
 import { InferenceMode, type GenerativeModel } from "firebase/ai";
+import { extractClauseRules } from "./ai/clauses";
 import { createDownloadModel, createRulesModel, prepareDeviceModel, runRulesPrompt } from "./ai/model";
 import { buildExtractionPrompt, sampleInstruction } from "./ai/prompt";
-import { validateDiagnosticSample } from "./ai/diagnostics";
+import { diagnosticSampleCoverage, validateDiagnosticSample } from "./ai/diagnostics";
 import { getLanguageModel, requireLanguageModel } from "./chrome";
 import { describeError, redactDiagnosticText } from "./diagnostic-error";
 import { setupFirebase, type FirebaseSetup } from "./firebase";
@@ -23,13 +24,35 @@ export function mountDiagnostics(): void {
     : `App Check: ${setup.mode}`;
 
   let deviceModel: GenerativeModel | undefined;
-  const prompt = buildExtractionPrompt(sampleInstruction);
-
-  function resultText({ text, inferenceSource }: Awaited<ReturnType<typeof runRulesPrompt>>) {
+  function cloudResultText({ text, inferenceSource }: Awaited<ReturnType<typeof runRulesPrompt>>) {
     const { zod, sample } = validateDiagnosticSample(text);
     const status = [`Inference source: ${inferenceSource}`, `Zod: ${zod}`];
     if (sample) status.push(`Sample coverage: ${sample}`);
     return redactDiagnosticText([...status, "", "Raw response", text].join("\n"));
+  }
+
+  async function clauseResultText(model: GenerativeModel): Promise<string> {
+    const { results, rules, droppedCount } = await extractClauseRules(
+      sampleInstruction, (prompt) => runRulesPrompt(model, prompt),
+    );
+    const sources = [...new Set(results.map(({ response }) => response.inferenceSource))];
+    const inferenceSource = sources.length > 1 ? `MIXED (${sources.join(", ")})` : sources[0] ?? "UNREPORTED";
+    const errors = results.flatMap(({ parsed }, index) => parsed.ok ? [] : [`Clause ${index + 1} · ${parsed.message}`]);
+    const patternCount = rules.filter((rule) => rule.source === "pattern").length;
+    const status = [
+      `Inference source: ${inferenceSource}`,
+      errors.length ? "Zod: Invalid clause response" : `Zod: Valid (${results.length} clause responses)`,
+      ...errors,
+      `Sample coverage: ${diagnosticSampleCoverage(rules)}`,
+      `Quote check: ${droppedCount} model ${droppedCount === 1 ? "rule" : "rules"} discarded`,
+      `Pattern fallback: ${patternCount} ${patternCount === 1 ? "rule" : "rules"}`,
+    ];
+    const raw = results.map(({ clause, response }, index) =>
+      `Clause ${index + 1} · ${response.inferenceSource}\n${clause}\n${response.text}`,
+    );
+    return redactDiagnosticText([
+      ...status, "", "Accepted rules", JSON.stringify({ rules }, null, 2), "", "Raw responses", raw.join("\n\n"),
+    ].join("\n"));
   }
 
   function bind(id: string, operation: (output: HTMLPreElement) => Promise<void>) {
@@ -97,7 +120,7 @@ export function mountDiagnostics(): void {
     await prepareDeviceModel(deviceModel, (fraction) => {
       output.textContent = `Download progress: ${Math.round(fraction * 100)}%`;
     });
-    output.textContent = resultText(await runRulesPrompt(deviceModel, prompt));
+    output.textContent = await clauseResultText(deviceModel);
   });
 
   let hybridPreparation: Promise<void> | undefined;
@@ -116,7 +139,7 @@ export function mountDiagnostics(): void {
     });
 
     output.textContent = "Running hybrid test…";
-    output.textContent = resultText(await runRulesPrompt(model, prompt));
+    output.textContent = await clauseResultText(model);
   });
 
   bind("test-cloud", async (output) => {
@@ -124,6 +147,6 @@ export function mountDiagnostics(): void {
 
     const model = createRulesModel(setup.app, InferenceMode.ONLY_IN_CLOUD);
     output.textContent = "Running cloud test…";
-    output.textContent = resultText(await runRulesPrompt(model, prompt));
+    output.textContent = cloudResultText(await runRulesPrompt(model, buildExtractionPrompt(sampleInstruction)));
   });
 }
