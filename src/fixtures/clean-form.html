@@ -1,0 +1,17 @@
+<form>
+  <h2>Sample Request</h2>
+  <div class="field">
+    <label for="reference">Reference *</label>
+    <input id="reference" name="reference" type="text" required minlength="4" maxlength="8"
+      pattern=".{4,8}" aria-describedby="reference-note">
+    <p id="reference-note">Enter 4–8 characters.</p>
+  </div>
+  <div class="field">
+    <label for="reply-email">Reply email address</label>
+    <input id="reply-email" name="replyEmail" type="email" autocomplete="email">
+  </div>
+  <div class="field">
+    <label for="attachment">One PDF file (optional)</label>
+    <input id="attachment" name="attachment" type="file" accept="application/pdf">
+  </div>
+</form>

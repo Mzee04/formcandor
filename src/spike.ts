@@ -1,7 +1,7 @@
 import { InferenceMode, type GenerativeModel } from "firebase/ai";
 import { createDownloadModel, createRulesModel, prepareDeviceModel, runRulesPrompt } from "./ai/model";
 import { buildExtractionPrompt, sampleInstruction } from "./ai/prompt";
-import { validateModelText } from "./ai/schema";
+import { validateDiagnosticSample } from "./ai/diagnostics";
 import { getLanguageModel, requireLanguageModel } from "./chrome";
 import { describeError, redactDiagnosticText } from "./diagnostic-error";
 import { setupFirebase, type FirebaseSetup } from "./firebase";
@@ -26,9 +26,10 @@ export function mountDiagnostics(): void {
   const prompt = buildExtractionPrompt(sampleInstruction);
 
   function resultText({ text, inferenceSource }: Awaited<ReturnType<typeof runRulesPrompt>>) {
-    return redactDiagnosticText(
-      `Inference source: ${inferenceSource}\nZod: ${validateModelText(text)}\n\nRaw response\n${text}`,
-    );
+    const { zod, sample } = validateDiagnosticSample(text);
+    const status = [`Inference source: ${inferenceSource}`, `Zod: ${zod}`];
+    if (sample) status.push(`Sample coverage: ${sample}`);
+    return redactDiagnosticText([...status, "", "Raw response", text].join("\n"));
   }
 
   function bind(id: string, operation: (output: HTMLPreElement) => Promise<void>) {

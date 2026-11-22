@@ -18,18 +18,26 @@ npm run dev
 3. In a normal Chrome window, open [Diagnostics](http://localhost:5173/spike.html) and click **A · Check Chrome**. If it reports **downloadable** or **downloading**, click **B · Prepare on-device model** and wait for 100%. A first download can take several minutes. See `chrome://on-device-internals` for the model status.
 4. In the Firebase console, create a Spark project named `formcandor` with Analytics off. Open **AI Services → AI Logic → Get started**, choose **Gemini Developer API**, and register a web app. Copy `.env.example` to `.env.local` if the local file does not exist, fill in the web app config, and keep `VITE_APPCHECK_PROVIDER=debug`. Restart the dev server after editing the file. [Firebase console](https://console.firebase.google.com/)
 5. Under **Security → App Check → APIs**, check that Firebase AI Logic is **Enforced**. Reload Diagnostics and look for the **Firebase App Check debug token** in the Chrome DevTools console. Register it under **App Check → Apps → ⋮ → Manage debug tokens** for the web app, then reload. Keep the token private. [App Check debug provider](https://firebase.google.com/docs/app-check/web/debug-provider)
-6. Click **C · On-device structured test**, **D · Hybrid test**, and **E · Cloud test**. C should show `ON_DEVICE` and `Zod: Valid`. D shows which path the SDK used. E should show `IN_CLOUD`. Copy the on-page results when reporting the run.
+6. Click **C · On-device structured test**, **D · Hybrid test**, and **E · Cloud test**. C should show `ON_DEVICE` and E should show `IN_CLOUD`. D shows which path the SDK used. Each test checks for `Zod: Valid (2 rules)` and `Sample coverage: Pass`. Copy the on-page results when reporting the run.
 
 ### How the tests run
 
 C uses Firebase AI Logic in `ONLY_ON_DEVICE` mode and waits for `initializeDeviceModel()` after the click. D uses `PREFER_ON_DEVICE` and can fall back while Chrome is downloading the model or when the device model is unavailable. E uses `ONLY_IN_CLOUD`. Both paths are configured for structured JSON, with a response constraint on-device and a JSON MIME type and response schema in the cloud. Diagnostics displays the SDK's inference source and checks the response with Zod. `VITE_CLOUD_MODEL` defaults to `gemini-3.5-flash-lite` when left blank. [Firebase inference options](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options) · [Structured output](https://firebase.google.com/docs/ai-logic/hybrid/web/generate-structured-output)
+
+The first live run reported `ON_DEVICE` for C and D and `IN_CLOUD` for E. The responses varied in how they represented the length bounds and the required digit. The updated schema uses numeric bounds for length and a separate rule for the digit. The Diagnostics coverage check verifies both requirements against the fixed sample.
+
+## Deterministic comparison
+
+The core parses HTML in an inert document, collects instruction snippets, and reads validation attributes directly. Setting a field's value in code and calling `checkValidity()` can miss length violations because the browser checks those conditions after user edits. [HTML form control infrastructure](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fe-maxlength)
+
+The comparator consumes validated stated rules and reports contradictions, HTML rules missing from the copy, stated rules missing HTML enforcement, and rules that need manual review. A quote check verifies that a model rule cites text found in the source and retains the source wording. The fixture tests cover signup, parcel, document upload, and matching copy and constraints. Reports are available through the Markdown and JSON builders.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Serve both pages at `http://localhost:5173` |
-| `npm test` | Run the local diagnostics tests |
+| `npm test` | Run the offline diagnostics and deterministic core tests |
 | `npm run typecheck` | Check TypeScript |
 | `npm run check:words` | Check project wording |
 | `npm run build` | Build the two pages |
@@ -37,11 +45,13 @@ C uses Firebase AI Logic in `ONLY_ON_DEVICE` mode and waits for `initializeDevic
 
 ## Limits
 
-The diagnostics page exercises one English sample. Model responses can vary. The local download depends on Chrome's Prompt API and device eligibility. Tests validate the wiring with mocked model calls. Use Diagnostics in the target Chrome profile to verify live model results.
+The diagnostics page exercises one English sample. The model can miss or misread rules. The local download depends on Chrome's Prompt API and device eligibility. Tests validate the wiring with mocked model calls. Use Diagnostics in the target Chrome profile to verify live model results.
+
+Comparison covers static HTML and a limited set of pattern shapes. JavaScript and server validation require separate review. HTML cannot enforce file size, and its file type attribute configures the picker filter.
 
 ## Built during the submission period
 
-Built the Vite and strict TypeScript scaffold, browser diagnostics, Firebase AI Logic wiring, and local checks. This milestone uses Firebase, Zod, DOMPurify, Vitest, jsdom, tsx, and an AI coding assistant. DOMPurify is installed for the later form preview.
+Built the Vite and strict TypeScript scaffold, browser diagnostics, Firebase AI Logic wiring, HTML extraction, deterministic comparison, report builders, and fixture tests. The project uses Firebase, Zod, DOMPurify, Vitest, jsdom, tsx, and an AI coding assistant. DOMPurify is installed for the later form preview.
 
 ## License
 
