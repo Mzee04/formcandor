@@ -1,0 +1,30 @@
+{
+  "name": "formcandor",
+  "version": "0.1.0",
+  "description": "Find differences between form instructions and HTML rules.",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "check:words": "tsx scripts/check-words.ts",
+    "build": "tsc --noEmit && vite build",
+    "verify": "npm run typecheck && npm test && npm run check:words && npm run build"
+  },
+  "author": "Toyyib Olamilekan",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "dompurify": "^3.4.18",
+    "firebase": "^13.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "jsdom": "^29.1.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  },
+  "private": true
+}

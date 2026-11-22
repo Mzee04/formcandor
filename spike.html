@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Diagnostics · FormCandor</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell"><a class="wordmark" href="/">FormCandor</a></div>
+    </header>
+    <main class="shell">
+      <section class="intro" aria-labelledby="title">
+        <h1>Inference diagnostics</h1>
+        <p>Check model availability and see where each structured test runs.</p>
+        <p class="status" id="app-check-status" role="status">Checking App Check…</p>
+      </section>
+
+      <figure class="sample">
+        <figcaption>Sample form instruction</figcaption>
+        <blockquote>Password must be 12–20 characters and include a number.</blockquote>
+      </figure>
+
+      <section class="checks" aria-label="Diagnostic actions">
+        <div class="check">
+          <button id="check-chrome" type="button" aria-controls="check-chrome-output">A · Check Chrome</button>
+          <p>Read the browser version and Prompt API availability.</p>
+          <pre id="check-chrome-output" class="result" role="status" hidden></pre>
+        </div>
+        <div class="check">
+          <button id="prepare-device" type="button" aria-controls="prepare-device-output">B · Prepare on-device model</button>
+          <p>Download the local model if Chrome needs it.</p>
+          <progress id="download-progress" value="0" max="100" aria-label="On-device model download" hidden></progress>
+          <pre id="prepare-device-output" class="result" role="status" hidden></pre>
+        </div>
+        <div class="check">
+          <button id="test-device" type="button" aria-controls="test-device-output">C · On-device structured test</button>
+          <p>Extract rules locally and check the resulting JSON.</p>
+          <pre id="test-device-output" class="result" role="status" hidden></pre>
+        </div>
+        <div class="check">
+          <button id="test-hybrid" type="button" aria-controls="test-hybrid-output">D · Hybrid test</button>
+          <p>Prefer the local model and allow cloud fallback.</p>
+          <pre id="test-hybrid-output" class="result" role="status" hidden></pre>
+          <p id="hybrid-note" role="status"></p>
+        </div>
+        <div class="check">
+          <button id="test-cloud" type="button" aria-controls="test-cloud-output">E · Cloud test</button>
+          <p>Run the same structured test through the cloud model.</p>
+          <pre id="test-cloud-output" class="result" role="status" hidden></pre>
+        </div>
+      </section>
+    </main>
+    <footer class="shell">FormCandor · MIT License · by Toyyib Olamilekan</footer>
+    <script type="module" src="/src/spike-entry.ts"></script>
+  </body>
+</html>
