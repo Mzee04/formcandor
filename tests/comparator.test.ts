@@ -101,9 +101,7 @@ it("ignores attributes on disabled or read-only controls and inapplicable attrib
 });
 
 it("escapes HTML and Markdown in copied reports", () => {
-  const findings = compare('<input id="danger" required>', [
-    { kind: "optional", quote: '<script>[click](somewhere)</script>' },
-  ]);
+  const findings = compare('<label>Optional &lt;script&gt;[click](somewhere)&lt;/script&gt;<input id="danger" required></label>');
   const markdown = buildMarkdownReport(findings);
   expect(markdown).toContain('&lt;script&gt;\\[click\\]\\(somewhere\\)&lt;/script&gt;');
   expect(markdown).not.toContain('<script>');

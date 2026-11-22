@@ -1,3 +1,4 @@
+import { quoteSupportsRule } from "./rule-evidence";
 import type { StatedRule } from "./schema";
 
 function fold(source: string) {
@@ -33,7 +34,8 @@ export function filterQuotedRules<Rule extends StatedRule>(rules: readonly Rule[
 
       const start = source.starts[index];
       const end = source.ends[index + quote.length - 1];
-      accepted.push({ ...rule, quote: source.original.slice(start, end) });
+      const grounded = { ...rule, quote: source.original.slice(start, end) };
+      if (quoteSupportsRule(grounded)) accepted.push(grounded);
       break;
     }
   }

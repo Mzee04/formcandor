@@ -11,14 +11,12 @@
       },
       {
         "kind": "file_size",
-        "min": 0,
         "max": 5,
         "unit": "MB",
         "quote": "max 5 MB"
       },
       {
         "kind": "file_count",
-        "min": 0,
         "max": 3,
         "unit": "files",
         "quote": "up to 3 files"

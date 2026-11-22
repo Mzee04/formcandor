@@ -176,7 +176,7 @@ export function mountAnalyzer() {
       const dropped = report.droppedCount;
       status.textContent = [
         `${count} ${count === 1 ? "finding" : "findings"} across ${parsed.fields.length} ${parsed.fields.length === 1 ? "field" : "fields"}.`,
-        dropped ? `${dropped} model ${dropped === 1 ? "rule discarded" : "rules discarded"} because the quote was absent from the form text.` : "",
+        dropped ? `${dropped} model ${dropped === 1 ? "rule discarded" : "rules discarded"} because the quote was missing or did not support the stated values.` : "",
         setup.mode === "none" && engine.mode === "html_only" ? setup.reason : "",
       ].filter(Boolean).join(" ");
     } catch (error) {

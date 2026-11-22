@@ -36,6 +36,9 @@ it.each([
   ["Your password must include a lowercase letter.", "Your password must include a lowercase letter", ["lowercase_letter"]],
   ["Include a symbol.", "Include a symbol", ["symbol"]],
   ["At least one number and one symbol.", "At least one number and one symbol", ["digit", "symbol"]],
+  ["Must have uppercase and lowercase letters, a numeral and a special character.",
+    "Must have uppercase and lowercase letters, a numeral and a special character",
+    ["uppercase_letter", "lowercase_letter", "digit", "symbol"]],
 ])("recovers a stated character class from %s", async (text, quote, values) => {
   const { rules } = await extractClauseRules(text, async () => noRules);
   expect(rules).toEqual([{ kind: "charset", values, quote, source: "pattern" }]);
@@ -95,7 +98,7 @@ it("carries pattern provenance and letter-case distinctions into both report for
 
   const findings = compareField(field("[a-z]+"), rules);
   expect(findings).toEqual([
-    expect.objectContaining({ type: "contradiction", quote: "Include an uppercase letter", source: "pattern" }),
+    expect.objectContaining({ type: "mentioned_not_enforced", quote: "Include an uppercase letter", source: "pattern" }),
   ]);
   expect(buildMarkdownReport(findings)).toContain("Rule source `pattern`");
   expect(JSON.parse(buildJsonReport(findings)).findings[0].source).toBe("pattern");

@@ -64,7 +64,9 @@ it("counts quotes absent from the field and isolates a request failure", async (
   const result = await analyzeFields(fields(), { mode: "live", extractor: { extract } });
   expect(result.droppedCount).toBe(1);
   expect(result.fields.map(({ status }) => status)).toEqual(["complete", "model_request_failed"]);
-  expect(result.findings.every(({ type }) => type === "enforced_not_mentioned")).toBe(true);
+  expect(result.findings.map(({ type }) => type)).toEqual([
+    "contradiction", "enforced_not_mentioned", "enforced_not_mentioned",
+  ]);
 });
 
 it("still checks HTML attributes when Firebase is absent", async () => {

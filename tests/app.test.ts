@@ -125,3 +125,18 @@ it("prepares live inference from Analyze and displays a field's invalid result a
   expect(element("inference-summary").textContent).toContain("On-device (Gemini Nano): 1 field");
   expect(element("findings").textContent).toContain("Suggested fix");
 });
+
+it("shows the discarded-rule count when the quote gives no evidence for the numeric value", async () => {
+  engines.setup.mockReturnValue({ mode: "debug", app: {} });
+  const extract = vi.fn().mockResolvedValue({
+    text: '{"rules":[{"kind":"length","min":0,"quote":"Confirm password *"}]}',
+    inferenceSource: "ON_DEVICE",
+  });
+  engines.createExtractor.mockReturnValue({ prepare: vi.fn().mockResolvedValue(undefined), extract });
+
+  await import("../src/main");
+  pasteHtml('<label>Confirm password *<input type="password" required></label>');
+  element("analyze").click();
+  await vi.waitFor(() => expect(element("analysis-status").textContent).toContain("1 model rule discarded"));
+  expect(element("findings").textContent).toContain("No findings");
+});

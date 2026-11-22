@@ -1,8 +1,11 @@
+import { characterKinds, requiredCharsetClause, type StatedCharacterClass } from "../ai/character-classes";
 import type { SourcedStatedRule } from "../ai/schema";
+import { splitInstructionClauses } from "../extract/clauses";
 import type { FieldRecord } from "../extract/dom";
 import { normalizedTypes } from "./file-types";
 import { suggestedFix } from "./fixes";
-import { analyzePattern, type CharacterClass, type LetterCase } from "./pattern";
+import { analyzePattern } from "./pattern";
+import { statedRequiredness } from "./requiredness";
 import {
   dateNumber, describeAttribute, getEnforcedRules, isEditable, lengthTypes, numberAttribute, statedDateNumber,
   type EnforcedAttribute,
@@ -24,25 +27,6 @@ export interface Finding {
 
 const severityOrder: Record<Severity, number> = { high: 0, medium: 1, info: 2 };
 const undisclosed = new Set<EnforcedAttribute>(["minlength", "maxlength", "min", "max", "pattern", "accept", "required"]);
-type StatedCharacterClass = CharacterClass | LetterCase;
-
-function characterKinds(values: string[]): Set<StatedCharacterClass> {
-  const kinds = new Set<StatedCharacterClass>();
-  for (const value of values) {
-    const token = value.trim().toLowerCase();
-    if (/^(digit|number)s?$|^numeric$/.test(token)) kinds.add("digit");
-    if (/^upper[ _-]?case(?:[ _-]letters?)?$/.test(token)) kinds.add("uppercase_letter");
-    if (/^lower[ _-]?case(?:[ _-]letters?)?$/.test(token)) kinds.add("lowercase_letter");
-    if (/^letters?$|^alphabetic$/.test(token)) kinds.add("letter");
-    if (/^letters? and (digits?|numbers?)$|^alphanumeric$/.test(token)) {
-      kinds.add("letter");
-      kinds.add("digit");
-    }
-    if (/^symbols?$|^special characters?$/.test(token)) kinds.add("symbol");
-  }
-  return kinds;
-}
-
 export function compareField(field: FieldRecord, stated: readonly SourcedStatedRule[]): Finding[] {
   if (!isEditable(field)) return [];
   const findings: Finding[] = [];
@@ -52,6 +36,9 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
   const patternText = field.type === "textarea" ? null : field.attributes.pattern;
   const pattern = byAttribute.has("pattern") && patternText !== null ? analyzePattern(patternText) : null;
   const hasPattern = byAttribute.has("pattern");
+  const requiredCharacterClauses = field.snippets.flatMap(({ text }) => splitInstructionClauses(text))
+    .filter((clause) => requiredCharsetClause(clause));
+  const reportedCharacterClasses = new Set<StatedCharacterClass>();
 
   function value(name: EnforcedAttribute): string | null {
     const attr = byAttribute.get(name)?.value;
@@ -125,30 +112,48 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         ? !pattern.letterCases.has(kind)
         : !pattern.allowed.has(kind);
     });
+    const requiresClass = (kind: StatedCharacterClass) => {
+      if (kind === "uppercase_letter" || kind === "lowercase_letter") {
+        return pattern.required.has("letter") && pattern.letterCases.size === 1 && pattern.letterCases.has(kind);
+      }
+      return pattern.required.has(kind);
+    };
+
+    if (rule.kind === "charset" && requireEach && (requiredCharsetClause(rule.quote)
+      || requiredCharacterClauses.some((clause) => clause.includes(rule.quote)))) {
+      for (const kind of classes) {
+        if (requiresClass(kind) || reportedCharacterClasses.has(kind)) continue;
+        reportedCharacterClasses.add(kind);
+        const label = kind.replaceAll("_", " ");
+        const explanation = excluded.includes(kind)
+          ? `The HTML pattern excludes the required character class (${label}).`
+          : `The HTML pattern allows entries without the required character class (${label}).`;
+        add("mentioned_not_enforced", { ...rule, values: [kind] }, ["pattern"], explanation);
+      }
+      return;
+    }
+
     if (excluded.length > 0) {
       add("contradiction", rule, ["pattern"],
         `The HTML pattern excludes the advertised character classes (${excluded.join(", ").replaceAll("_", " ")}).`);
       return;
     }
-    const permitted = [...classes].filter((kind) => {
-      if (kind === "uppercase_letter" || kind === "lowercase_letter") {
-        return !(pattern.required.has("letter") && pattern.letterCases.size === 1 && pattern.letterCases.has(kind));
-      }
-      return !pattern.required.has(kind);
-    });
+    const permitted = [...classes].filter((kind) => !requiresClass(kind));
     if (requireEach && permitted.length > 0) {
       add("mentioned_not_enforced", rule, ["pattern"],
         `The HTML pattern allows entries without the stated character classes (${permitted.join(", ").replaceAll("_", " ")}).`);
     }
   }
 
-  const rules = [...stated];
-  const asterisk = field.snippets.find(({ sourceKind, text }) => sourceKind === "label" && /^\*\s*\S|\S\s*\*$/.test(text));
-  if (asterisk && !rules.some((rule) => rule.kind === "required")) {
-    rules.push({ kind: "required", quote: asterisk.text });
+  const requiredness = statedRequiredness(field.snippets);
+  if (requiredness) mentioned.add("required");
+  if (requiredness?.kind === "optional" && byAttribute.has("required")) {
+    add("contradiction", requiredness, ["required"], "The copy marks the field as optional while HTML requires it.", "high");
+  } else if (requiredness?.kind === "required" && !byAttribute.has("required")) {
+    add("mentioned_not_enforced", requiredness, [], "The copy marks the field as required, and the control has no HTML required check.");
   }
 
-  for (const rule of rules) {
+  for (const rule of stated) {
     switch (rule.kind) {
       case "length": {
         if (!lengthTypes.has(field.type)) break;
@@ -197,12 +202,6 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
       }
       case "required":
       case "optional":
-        mentioned.add("required");
-        if (rule.kind === "optional" && byAttribute.has("required")) {
-          add("contradiction", rule, ["required"], "The copy marks the field as optional while HTML requires it.", "high");
-        } else if (rule.kind === "required" && !byAttribute.has("required")) {
-          add("mentioned_not_enforced", rule, [], "The copy marks the field as required, and the control has no HTML required check.");
-        }
         break;
       case "file_type": {
         if (field.type !== "file") break;

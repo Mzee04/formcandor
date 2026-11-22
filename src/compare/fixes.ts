@@ -67,7 +67,8 @@ export function suggestedFix(
     case "step":
       return `${change} step="${rule.min ?? rule.max}" ${where} the ${control}.`;
     case "optional":
-      return "Remove ‘optional’ from the label or remove required.";
+      return /\boptional\b/i.test(rule.quote) ? "Remove ‘optional’ from the label or remove required."
+        : "Remove the wording that makes the field optional, or remove required.";
     case "required":
       return `Add required to the ${control} or mark the field optional in the copy.`;
     case "file_type": {

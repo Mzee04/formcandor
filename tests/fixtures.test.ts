@@ -45,7 +45,7 @@ it.each([
   });
 });
 
-it("flags password truncation, excluded symbols, and optional-but-required copy", () => {
+it("flags password truncation, missing character requirements, and optional-but-required copy", () => {
   const findings = compareFields(extractFields(signup), signupRules);
   expect(findings).toHaveLength(4);
   expect(findings[0]).toMatchObject({
@@ -54,7 +54,7 @@ it("flags password truncation, excluded symbols, and optional-but-required copy"
     explanation: expect.stringContaining("silently cut off"),
   });
   expect(findings[1]).toMatchObject({ type: "contradiction", severity: "high", fieldId: "middle-name", enforced: ["required"] });
-  expect(findings).toContainEqual(expect.objectContaining({ type: "contradiction", quote: "one symbol" }));
+  expect(findings).toContainEqual(expect.objectContaining({ type: "mentioned_not_enforced", quote: "one symbol" }));
   expect(findings).toContainEqual(expect.objectContaining({ type: "mentioned_not_enforced", quote: "at least one number" }));
 });
 
@@ -120,14 +120,14 @@ it("serializes the signup findings to Markdown and JSON", () => {
     ## password · medium · mentioned not enforced
     - Says “at least one number”
     - HTML pattern="\\[A-Za-z0-9\\]\\{8,16\\}"
-    - The HTML pattern allows entries without the stated character classes \\(digit\\).
+    - The HTML pattern allows entries without the required character class \\(digit\\).
     - **Suggested fix** Update pattern to require the stated character classes \\(digit\\), or revise the help text.
 
-    ## password · medium · contradiction
+    ## password · medium · mentioned not enforced
     - Says “one symbol”
     - HTML pattern="\\[A-Za-z0-9\\]\\{8,16\\}"
-    - The HTML pattern excludes the advertised character classes \\(symbol\\).
-    - **Suggested fix** Update pattern to allow the stated character classes \\(symbol\\), or revise the help text.
+    - The HTML pattern excludes the required character class \\(symbol\\).
+    - **Suggested fix** Update pattern to require the stated character classes \\(symbol\\), or revise the help text.
     "
   `);
   expect(JSON.parse(buildJsonReport(findings))).toEqual({ findings });

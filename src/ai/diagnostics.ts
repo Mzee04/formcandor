@@ -26,7 +26,7 @@ export function diagnosticSampleCoverage(rules: readonly StatedRule[], droppedCo
     !length && "Missing the length rule with min 12 and max 20.",
     !digit && "Missing a separate charset rule for the required digit.",
     rules.length > 2 && "Unexpected rules in the fixed sample.",
-    droppedCount > 0 && `${droppedCount} model rule(s) discarded because the quote was absent from the sample.`,
+    droppedCount > 0 && `${droppedCount} model rule(s) discarded because the quote was missing or did not support the stated values.`,
   ].filter(Boolean);
 
   return issues.length > 0 ? `Invalid\n${issues.join("\n")}` : "Pass (length and digit requirements)";
