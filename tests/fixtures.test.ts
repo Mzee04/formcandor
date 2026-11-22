@@ -109,25 +109,25 @@ it("serializes the signup findings to Markdown and JSON", () => {
     - Says “12–20 characters”
     - HTML minlength="8", maxlength="16", pattern="\\[A-Za-z0-9\\]\\{8,16\\}"
     - The length bounds disagree, and longer passwords may be silently cut off.
-    - **Suggested fix** Align the instruction and the HTML constraint.
+    - **Suggested fix** Set minlength="12" and maxlength="20" on the password input and align pattern with the stated length.
 
     ## middle-name · high · contradiction
     - Says “Middle name \\(optional\\)”
     - HTML required
     - The copy marks the field as optional while HTML requires it.
-    - **Suggested fix** Align the instruction and the HTML constraint.
+    - **Suggested fix** Remove ‘optional’ from the label or remove required.
 
     ## password · medium · mentioned not enforced
     - Says “at least one number”
     - HTML pattern="\\[A-Za-z0-9\\]\\{8,16\\}"
     - The HTML pattern allows entries without the stated character classes \\(digit\\).
-    - **Suggested fix** Add matching HTML validation where possible, or verify the rule in script or on the server.
+    - **Suggested fix** Update pattern to require the stated character classes \\(digit\\), or revise the help text.
 
     ## password · medium · contradiction
     - Says “one symbol”
     - HTML pattern="\\[A-Za-z0-9\\]\\{8,16\\}"
     - The HTML pattern excludes the advertised character classes \\(symbol\\).
-    - **Suggested fix** Align the instruction and the HTML constraint.
+    - **Suggested fix** Update pattern to allow the stated character classes \\(symbol\\), or revise the help text.
     "
   `);
   expect(JSON.parse(buildJsonReport(findings))).toEqual({ findings });

@@ -76,3 +76,15 @@ export async function runRulesPrompt(model: GenerativeModel, prompt: string): Pr
 
   return { text: response.text(), inferenceSource };
 }
+
+export interface RuleExtractor {
+  extract(prompt: string): Promise<RulePromptResult>;
+}
+
+export function createFirebaseRuleExtractor(app: FirebaseApp) {
+  const model = createRulesModel(app, InferenceMode.PREFER_ON_DEVICE);
+  return {
+    prepare: (onProgress: (fraction: number) => void) => prepareDeviceModel(model, onProgress),
+    extract: (prompt: string) => runRulesPrompt(model, prompt),
+  } satisfies RuleExtractor & { prepare(onProgress: (fraction: number) => void): Promise<void> };
+}

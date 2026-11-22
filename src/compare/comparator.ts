@@ -1,5 +1,7 @@
 import type { SourcedStatedRule } from "../ai/schema";
 import type { FieldRecord } from "../extract/dom";
+import { normalizedTypes } from "./file-types";
+import { suggestedFix } from "./fixes";
 import { analyzePattern, type CharacterClass, type LetterCase } from "./pattern";
 import {
   dateNumber, describeAttribute, getEnforcedRules, isEditable, lengthTypes, numberAttribute, statedDateNumber,
@@ -22,23 +24,6 @@ export interface Finding {
 
 const severityOrder: Record<Severity, number> = { high: 0, medium: 1, info: 2 };
 const undisclosed = new Set<EnforcedAttribute>(["minlength", "maxlength", "min", "max", "pattern", "accept", "required"]);
-const missingFix = "Add matching HTML validation where possible, or verify the rule in script or on the server.";
-const manualFix = "Review the copy and validation together.";
-const alignFix = "Align the instruction and the HTML constraint.";
-
-const fileTypeAliases = new Map([
-  ["application/pdf", "pdf"],
-  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
-  ["application/msword", "doc"],
-  ["image/jpeg", "jpg"], ["jpeg", "jpg"], ["image/png", "png"],
-  ["image/gif", "gif"], ["image/webp", "webp"], ["text/plain", "txt"],
-]);
-
-function normalizedTypes(values: string[]): string[] {
-  const types = values.map((value) => value.trim().toLowerCase().replace(/^\./, "")).filter(Boolean);
-  return [...new Set(types.map((type) => fileTypeAliases.get(type) ?? type))].sort();
-}
-
 type StatedCharacterClass = CharacterClass | LetterCase;
 
 function characterKinds(values: string[]): Set<StatedCharacterClass> {
@@ -75,7 +60,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
 
   function add(
     type: FindingType, rule: SourcedStatedRule | null, names: EnforcedAttribute[],
-    explanation: string, suggestedFix: string, severity: Severity = "medium",
+    explanation: string, severity: Severity = "medium", fixAttributes = names,
   ) {
     const details = names.flatMap((name) => {
       const attr = byAttribute.get(name);
@@ -84,7 +69,8 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
     findings.push({
       type, severity, fieldId: field.fieldId, quote: rule?.quote ?? null,
       ...(rule?.source ? { source: rule.source } : {}),
-      enforced: details, explanation, suggestedFix,
+      enforced: details, explanation,
+      suggestedFix: suggestedFix(type, rule, fixAttributes, enforced, field),
     });
   }
 
@@ -103,22 +89,25 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
       if (pattern.allowed === null) mentioned.add("pattern");
     }
 
-    if (requested.some(({ expected, actual }) => actual !== undefined && expected !== actual)) {
+    const different = requested.filter(({ expected, actual }) => actual !== undefined && expected !== actual);
+    if (different.length > 0) {
       const maxlength = numberAttribute(value("maxlength"));
       const truncation = isLength && field.type === "password" && maxlength !== undefined
         && rule.max !== undefined && rule.max > maxlength;
       add("contradiction", rule, names, truncation
         ? "The length bounds disagree, and longer passwords may be silently cut off."
-        : `The stated ${label} differs from the HTML bounds.`, alignFix, truncation ? "high" : "medium");
+        : `The stated ${label} differs from the HTML bounds.`, truncation ? "high" : "medium",
+      [...different.map(({ name }) => name), ...(usedPattern ? ["pattern" as const] : [])]);
     }
-    if (requested.some(({ actual }) => actual === undefined)) {
+    const missing = requested.filter(({ actual }) => actual === undefined);
+    if (missing.length > 0) {
       if (isLength && hasPattern && !pattern) {
         mentioned.add("pattern");
         add("unverifiable", rule, [...names, "pattern"],
-          "The pattern needs manual review to verify the stated length.", manualFix, "info");
+          "The pattern needs manual review to verify the stated length.", "info");
       } else {
         add("mentioned_not_enforced", rule, names,
-          `The stated ${label} is missing one or more HTML bounds.`, missingFix);
+          `The stated ${label} is missing one or more HTML bounds.`, "medium", missing.map(({ name }) => name));
       }
     }
   }
@@ -127,7 +116,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
     mentioned.add("pattern");
     if (!pattern || classes.size === 0) {
       add("unverifiable", rule, ["pattern", "type"],
-        "The character requirements need manual review.", manualFix, "info");
+        "The character requirements need manual review.", "info");
       return;
     }
     const excluded = [...classes].filter((kind) => {
@@ -138,7 +127,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
     });
     if (excluded.length > 0) {
       add("contradiction", rule, ["pattern"],
-        `The HTML pattern excludes the advertised character classes (${excluded.join(", ").replaceAll("_", " ")}).`, alignFix);
+        `The HTML pattern excludes the advertised character classes (${excluded.join(", ").replaceAll("_", " ")}).`);
       return;
     }
     const permitted = [...classes].filter((kind) => {
@@ -149,7 +138,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
     });
     if (requireEach && permitted.length > 0) {
       add("mentioned_not_enforced", rule, ["pattern"],
-        `The HTML pattern allows entries without the stated character classes (${permitted.join(", ").replaceAll("_", " ")}).`, missingFix);
+        `The HTML pattern allows entries without the stated character classes (${permitted.join(", ").replaceAll("_", " ")}).`);
     }
   }
 
@@ -186,7 +175,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         const expected = rule.min ?? rule.max;
         if (step !== null && expected !== undefined && expected !== numberAttribute(step)) {
           add(step.toLowerCase() === "any" ? "mentioned_not_enforced" : "contradiction", rule, ["step"],
-            "The HTML step differs from the stated increment.", alignFix);
+            "The HTML step differs from the stated increment.");
         }
         break;
       }
@@ -197,7 +186,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         if ((min === undefined && max === undefined) || min !== rule.min || max !== rule.max) {
           mentioned.add("min");
           mentioned.add("max");
-          add("unverifiable", rule, ["min", "max"], "The instruction needs a valid date bound for an HTML date comparison.", manualFix, "info");
+          add("unverifiable", rule, ["min", "max"], "The instruction needs a valid date bound for an HTML date comparison.", "info");
           break;
         }
         compareBounds(rule, "date range", [
@@ -210,9 +199,9 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
       case "optional":
         mentioned.add("required");
         if (rule.kind === "optional" && byAttribute.has("required")) {
-          add("contradiction", rule, ["required"], "The copy marks the field as optional while HTML requires it.", alignFix, "high");
+          add("contradiction", rule, ["required"], "The copy marks the field as optional while HTML requires it.", "high");
         } else if (rule.kind === "required" && !byAttribute.has("required")) {
-          add("mentioned_not_enforced", rule, [], "The copy marks the field as required, and the control has no HTML required check.", missingFix);
+          add("mentioned_not_enforced", rule, [], "The copy marks the field as required, and the control has no HTML required check.");
         }
         break;
       case "file_type": {
@@ -221,11 +210,11 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         const actual = value("accept");
         const expected = normalizedTypes(rule.values ?? []);
         if (expected.length === 0) {
-          add("unverifiable", rule, ["accept"], "The stated file types need manual review.", manualFix, "info");
+          add("unverifiable", rule, ["accept"], "The stated file types need manual review.", "info");
         } else if (actual === null) {
-          add("mentioned_not_enforced", rule, [], "The file picker has no HTML filter for the stated types.", missingFix);
+          add("mentioned_not_enforced", rule, [], "The file picker has no HTML filter for the stated types.");
         } else if (normalizedTypes(actual.split(",")).join(",") !== expected.join(",")) {
-          add("contradiction", rule, ["accept"], "The file picker filter differs from the stated file types.", alignFix, "high");
+          add("contradiction", rule, ["accept"], "The file picker filter differs from the stated file types.", "high");
         }
         break;
       }
@@ -233,25 +222,25 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         if (field.type !== "file") break;
         const multiple = byAttribute.has("multiple");
         if (!multiple && (rule.max ?? rule.min ?? 0) > 1) {
-          add("contradiction", rule, [], "The copy permits multiple files, and HTML allows only one.", "Add the multiple attribute or update the stated file count.");
+          add("contradiction", rule, [], "The copy permits multiple files, and HTML allows only one.");
         } else if (multiple && rule.max === 1) {
-          add("contradiction", rule, ["multiple"], "The copy specifies one file, and HTML allows multiple files.", alignFix);
+          add("contradiction", rule, ["multiple"], "The copy specifies one file, and HTML allows multiple files.");
         } else if ((multiple && rule.max !== undefined) || (rule.min ?? 0) > 1) {
-          add("mentioned_not_enforced", rule, ["multiple"], "HTML cannot apply the stated file count limit.", missingFix, "info");
+          add("mentioned_not_enforced", rule, ["multiple"], "HTML cannot apply the stated file count limit.", "info");
         }
         break;
       }
       case "file_size":
         add("mentioned_not_enforced", rule, [],
-          "HTML cannot enforce file size. Script or server validation may enforce the stated limit.", missingFix, "info");
+          "HTML cannot enforce file size. Script or server validation may enforce the stated limit.", "info");
         break;
       case "charset": {
         const classes = characterKinds(rule.values);
         if (hasPattern) compareCharacterSet(rule, classes, true);
         else if (classes.size > 0) {
-          add("mentioned_not_enforced", rule, ["type"], "HTML has no pattern to enforce the stated character requirements.", missingFix);
+          add("mentioned_not_enforced", rule, ["type"], "HTML has no pattern to enforce the stated character requirements.");
         } else {
-          add("unverifiable", rule, ["type"], "The character requirements need manual review.", manualFix, "info");
+          add("unverifiable", rule, ["type"], "The character requirements need manual review.", "info");
         }
         break;
       }
@@ -277,23 +266,23 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
               tooShort && "the example exceeds the HTML length limit",
             ].filter(Boolean);
             add("contradiction", rule, ["pattern", ...(maxLengthTooShort ? ["maxlength" as const] : [])],
-              `The international number conflicts with the HTML constraints because ${conflicts.join(" and ")}.`, alignFix);
+              `The international number conflicts with the HTML constraints because ${conflicts.join(" and ")}.`);
           } else {
             add(hasPattern ? "unverifiable" : "mentioned_not_enforced", rule, ["pattern", "type"],
-              "Verify that the stated international phone format is enforced.", manualFix, hasPattern ? "info" : "medium");
+              "Verify that the stated international phone format is enforced.", hasPattern ? "info" : "medium");
           }
         } else if (native && native === value("type")) {
           break;
         } else if (native && value("type")) {
           mentioned.add("pattern");
-          add("contradiction", rule, ["type", "pattern"], "The HTML input type checks a different format.", alignFix);
+          add("contradiction", rule, ["type", "pattern"], "The HTML input type checks a different format.");
         } else if (classes.size > 0 && hasPattern) {
           compareCharacterSet(rule, classes, false);
         } else if (hasPattern) {
           mentioned.add("pattern");
-          add("unverifiable", rule, ["pattern", "type"], "The stated format needs manual review against the pattern.", manualFix, "info");
+          add("unverifiable", rule, ["pattern", "type"], "The stated format needs manual review against the pattern.", "info");
         } else {
-          add("mentioned_not_enforced", rule, ["type"], "HTML has no matching check for the stated format.", missingFix);
+          add("mentioned_not_enforced", rule, ["type"], "HTML has no matching check for the stated format.");
         }
         break;
       }
@@ -301,9 +290,9 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         if (field.type === "date" && /\b(?:age|aged|years? old)\b|\b\d+\s*\+/i.test(rule.quote)) {
           mentioned.add("min");
           mentioned.add("max");
-          add("unverifiable", rule, ["min", "max"], "An age limit cannot be compared to a fixed HTML date without a reference date.", manualFix, "info");
+          add("unverifiable", rule, ["min", "max"], "An age limit cannot be compared to a fixed HTML date without a reference date.", "info");
         } else {
-          add("unverifiable", rule, [], "The instruction needs manual review against the form behavior.", manualFix, "info");
+          add("unverifiable", rule, [], "The instruction needs manual review against the form behavior.", "info");
         }
         break;
     }
@@ -312,8 +301,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
   for (const attr of enforced) {
     if (!attr.implicit && undisclosed.has(attr.attribute) && !mentioned.has(attr.attribute)) {
       add("enforced_not_mentioned", null, [attr.attribute],
-        `The HTML control uses ${attr.attribute} without corresponding instructions.`,
-        "Describe the HTML rule next to the field or remove the constraint.");
+        `The HTML control uses ${attr.attribute} without corresponding instructions.`);
     }
   }
 

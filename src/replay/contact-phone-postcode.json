@@ -1,0 +1,34 @@
+{
+  "postcode": {
+    "rules": [
+      {
+        "kind": "charset",
+        "values": [
+          "letter"
+        ],
+        "quote": "Postal code (letters and numbers)"
+      }
+    ]
+  },
+  "quantity": {
+    "rules": [
+      {
+        "kind": "numeric_range",
+        "min": 1,
+        "max": 10,
+        "quote": "(1 to 10)"
+      }
+    ]
+  },
+  "phone": {
+    "rules": [
+      {
+        "kind": "format",
+        "quote": "Include country code, e.g. +44 20 7946 0958",
+        "values": [
+          "phone"
+        ]
+      }
+    ]
+  }
+}

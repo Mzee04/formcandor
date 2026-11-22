@@ -27,13 +27,14 @@ function readAttributes(field: FormControl): FieldAttributes {
   return attributes;
 }
 
-export function extractFields(html: string): FieldRecord[] {
+export function parseFormDocument(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
   const formNumbers = new Map(Array.from(document.forms, (form, index) => [form, index + 1]));
   const fieldsInForm = new Map<number, number>();
   const usedIds = new Set<string>();
 
-  return Array.from(document.querySelectorAll<FormControl>("input, textarea, select"), (field) => {
+  const controls = Array.from(document.querySelectorAll<FormControl>("input, textarea, select"));
+  const fields = controls.map((field): FieldRecord => {
     const tag = field.tagName.toLowerCase() as FieldRecord["tag"];
     const attributes = readAttributes(field);
     const formNumber = field.form ? (formNumbers.get(field.form) ?? 0) : 0;
@@ -47,4 +48,9 @@ export function extractFields(html: string): FieldRecord[] {
 
     return { fieldId, tag, type: field.type, attributes, snippets: collectInstructionText(field) };
   });
+  return { document, controls, fields };
+}
+
+export function extractFields(html: string): FieldRecord[] {
+  return parseFormDocument(html).fields;
 }

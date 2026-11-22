@@ -4,6 +4,14 @@ FormCandor is a tool for QA engineers, frontend developers, designers, and acces
 
 A reader described getting locked out after a password reset form at a large financial site silently cut off a pasted password. A separate issue documents a similar password length limit. [Password reset write-up](https://tanin.nanakorn.com/input-type-password-maxlength-20-is-considered-harmful-and-why-i-couldnt-login-into-vanguard/) · [Password rules issue](https://github.com/duffn/dumb-password-rules/issues/411)
 
+## Analyze a form
+
+Run `npm install` and `npm run dev`, then open [FormCandor](http://localhost:5173/) in Chrome. Paste form HTML or choose a sample, then click **Analyze form**. Select a finding to locate its field in the preview. **Copy report** copies Markdown, and **Download JSON** exports the same findings. Suggested fixes come from the comparator and appear in both reports.
+
+Live analysis is the default. It sends each instruction clause to Firebase AI Logic, prefers Gemini Nano on-device, and shows the inference path for each field. Cloud fallback sends the clause text to the cloud model. With missing Firebase configuration, HTML checks are available on their own.
+
+To review the examples offline, select a sample and check **Replay saved results for this sample** before analyzing. Replay uses selected, quote-checked rules captured through Firebase AI Logic on-device and in the cloud for the bundled fixtures. Editing the HTML switches back to live analysis or HTML-only checks.
+
 ## Diagnostics
 
 The first milestone tests structured rule extraction on a fixed sample through Firebase AI Logic. Run the dev server and open [Diagnostics](http://localhost:5173/spike.html).
@@ -24,7 +32,7 @@ npm run dev
 
 C uses Firebase AI Logic in `ONLY_ON_DEVICE` mode and waits for `initializeDeviceModel()` after the click. D uses `PREFER_ON_DEVICE` and can fall back while Chrome is downloading the model or when the device model is unavailable. E uses `ONLY_IN_CLOUD`. Both paths are configured for structured JSON, with a response constraint on-device and a JSON MIME type and response schema in the cloud. Diagnostics displays the SDK's inference source and checks the response with Zod. `VITE_CLOUD_MODEL` defaults to `gemini-3.5-flash-lite` when left blank. [Firebase inference options](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options) · [Structured output](https://firebase.google.com/docs/ai-logic/hybrid/web/generate-structured-output)
 
-In the live checks, C and D ran on-device and missed the separate digit requirement. E ran in the cloud and returned both sample rules after the schema update. C and D now send one clause at a time. Each response is checked with Zod, and each rule's quote is checked against its own clause. If a clause explicitly requires a supported character class and supplies no verified model charset rule, the fallback adds a rule with the original wording and marks its source as `pattern`. E sends the full sample in one cloud call.
+After the clause extraction update, C and D returned both sample rules on-device without using the pattern fallback. E passed with both rules in the cloud. C and D send one clause at a time. Each response is checked with Zod, and each rule's quote is checked against its own clause. If a clause explicitly requires a supported character class and supplies no verified model charset rule, the fallback adds a rule with the original wording and marks its source as `pattern`. E sends the full sample in one cloud call.
 
 ## Deterministic comparison
 
@@ -51,7 +59,7 @@ Comparison covers static HTML and a limited set of pattern shapes. JavaScript an
 
 ## Built during the submission period
 
-Built the Vite and strict TypeScript scaffold, browser diagnostics, Firebase AI Logic wiring, HTML extraction, deterministic comparison, report builders, and fixture tests. The project uses Firebase, Zod, DOMPurify, Vitest, jsdom, tsx, and an AI coding assistant. DOMPurify is installed for the later form preview.
+Built the Vite and strict TypeScript scaffold, browser diagnostics, Firebase AI Logic wiring, HTML extraction, deterministic comparison, the analyzer and sanitized preview, sample replay, report exports, and offline tests. The project uses Firebase, Zod, DOMPurify, Vitest, jsdom, tsx, and an AI coding assistant.
 
 ## License
 

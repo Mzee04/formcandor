@@ -1,0 +1,34 @@
+{
+  "reference": {
+    "rules": [
+      {
+        "kind": "length",
+        "min": 4,
+        "max": 8,
+        "quote": "Enter 4–8 characters."
+      }
+    ]
+  },
+  "reply-email": {
+    "rules": [
+      {
+        "kind": "format",
+        "quote": "Reply email address",
+        "values": [
+          "email"
+        ]
+      }
+    ]
+  },
+  "attachment": {
+    "rules": [
+      {
+        "kind": "file_type",
+        "quote": "PDF",
+        "values": [
+          "pdf"
+        ]
+      }
+    ]
+  }
+}

@@ -63,16 +63,23 @@ function patternCharsetRule(clause: string): SourcedStatedRule[] {
 }
 
 export async function extractClauseRules(
-  formText: string,
+  formText: string | readonly string[],
   runPrompt: (prompt: string) => Promise<RulePromptResult>,
+  retryInvalid = false,
 ) {
   const results = [];
   const rules: SourcedStatedRule[] = [];
   let droppedCount = 0;
+  const snippets = typeof formText === "string" ? [formText] : formText;
 
-  for (const clause of splitInstructionClauses(formText)) {
-    const response = await runPrompt(buildExtractionPrompt(clause));
-    const parsed = parseModelText(response.text);
+  for (const clause of snippets.flatMap(splitInstructionClauses)) {
+    const prompt = buildExtractionPrompt(clause);
+    let response = await runPrompt(prompt);
+    let parsed = parseModelText(response.text);
+    if (!parsed.ok && retryInvalid) {
+      response = await runPrompt("Return only JSON that follows the response schema.\n" + prompt);
+      parsed = parseModelText(response.text);
+    }
     const quoted = filterQuotedRules(parsed.ok ? parsed.rules : [], [clause]);
     const fallback = quoted.rules.some((rule) => rule.kind === "charset") ? [] : patternCharsetRule(clause);
     rules.push(...quoted.rules, ...fallback);
