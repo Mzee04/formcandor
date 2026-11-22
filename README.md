@@ -1,68 +1,63 @@
 # FormCandor
 
-FormCandor is a tool for QA engineers, frontend developers, designers, and accessibility reviewers to flag differences between what a form says and what its HTML enforces.
+FormCandor compares what a web form tells people with what its HTML enforces. It helps front-end developers, QA testers, and accessibility reviewers find mismatches between labels, help text, and browser constraints before people run into them.
 
-A reader described getting locked out after a password reset form at a large financial site silently cut off a pasted password. A separate issue documents a similar password length limit. [Password reset write-up](https://tanin.nanakorn.com/input-type-password-maxlength-20-is-considered-harmful-and-why-i-couldnt-login-into-vanguard/) · [Password rules issue](https://github.com/duffn/dumb-password-rules/issues/411)
+A password reset form, for example, can cut off a pasted password at a limit it never explains. That can leave someone unable to sign in. [Password reset write-up](https://tanin.nanakorn.com/input-type-password-maxlength-20-is-considered-harmful-and-why-i-couldnt-login-into-vanguard/) · [Password rules issue](https://github.com/duffn/dumb-password-rules/issues/411)
 
-## Analyze a form
+## How it works
 
-Run `npm install` and `npm run dev`, then open [FormCandor](http://localhost:5173/) in Chrome. Paste form HTML or choose a sample, then click **Analyze form**. Select a finding to locate its field in the preview. **Copy report** copies Markdown, and **Download JSON** exports the same findings. Suggested fixes come from the comparator and appear in both reports.
+1. FormCandor reads the fields, labels, help text, and validation attributes from the HTML. It shows a sanitized, inactive preview.
+2. Firebase AI Logic extracts rules from the instructions one clause at a time. Hybrid inference prefers Gemini Nano on-device in Chrome and can fall back to a cloud Gemini model. Firebase App Check helps protect calls to the AI Logic backend. The results show which inference path was used. [Firebase hybrid inference](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started) · [App Check](https://firebase.google.com/docs/app-check)
+3. Zod checks the structure of each model response. FormCandor checks each rule against its exact quote and discards rules whose kind or values lack support in that text. If a response stays invalid after one retry, the field uses HTML checks. Validation details are available in **Download JSON** and for test runs in **Diagnostics**.
+4. Deterministic code reads the HTML constraints, recognizes common instructions such as required markers, ranges, file types, and character classes, and compares the rules. It writes each suggested fix using the evidence in the form.
 
-Live analysis is the default. It sends each instruction clause to Firebase AI Logic, prefers Gemini Nano on-device, and shows the inference path for each field. Cloud fallback sends the clause text to the cloud model. With missing Firebase configuration, HTML checks are available on their own.
+### Finding types
 
-Each inference attempt has a 60-second deadline. If a request times out, analysis shows the error, keeps completed fields, and finishes with HTML checks for the remaining fields. The next analysis starts with a fresh model.
-
-To review the examples offline, select a sample and check **Replay saved results for this sample** before analyzing. Replay uses selected, quote-checked rules captured through Firebase AI Logic on-device and in the cloud for the bundled fixtures. The saved upload rules retain the stated maxima. Editing the HTML switches back to live analysis or HTML-only checks.
-
-## Diagnostics
-
-The first milestone tests structured rule extraction on a fixed sample through Firebase AI Logic. Run the dev server and open [Diagnostics](http://localhost:5173/spike.html).
-
-```sh
-npm install
-npm run dev
-```
-
-1. Open `chrome://settings/help` in Chrome Desktop and install any update. Use Chrome 139 or later. On macOS, the listed requirements include 22 GB free on the Chrome profile volume and, for the CPU path, at least 16 GB of RAM and four cores. Check with `df -h ~` and `sysctl hw.memsize`. Use an unmetered connection for the first download. [Chrome requirements](https://developer.chrome.com/docs/ai/prompt-api#review_the_hardware_requirements)
-2. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, set it to **Enabled**, and relaunch. If step 3 shows **unavailable**, try `chrome://flags/#optimization-guide-on-device-model` set to **Enabled BypassPerfRequirement**, if shown, and relaunch again. [Firebase setup for Chrome](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started)
-3. In a normal Chrome window, open [Diagnostics](http://localhost:5173/spike.html) and click **A · Check Chrome**. If it reports **downloadable** or **downloading**, click **B · Prepare on-device model** and wait for 100%. A first download can take several minutes. See `chrome://on-device-internals` for the model status.
-4. In the Firebase console, create a Spark project named `formcandor` with Analytics off. Open **AI Services → AI Logic → Get started**, choose **Gemini Developer API**, and register a web app. Copy `.env.example` to `.env.local` if the local file does not exist, fill in the web app config, and keep `VITE_APPCHECK_PROVIDER=debug`. Restart the dev server after editing the file. [Firebase console](https://console.firebase.google.com/)
-5. Under **Security → App Check → APIs**, check that Firebase AI Logic is **Enforced**. Reload Diagnostics and look for the **Firebase App Check debug token** in the Chrome DevTools console. Register it under **App Check → Apps → ⋮ → Manage debug tokens** for the web app, then reload. Keep the token private. [App Check debug provider](https://firebase.google.com/docs/app-check/web/debug-provider)
-6. Click **C · On-device structured test**, **D · Hybrid test**, and **E · Cloud test**. C should show `ON_DEVICE` and E should show `IN_CLOUD`. D reports the path for each clause. Look for `Sample coverage: Pass` and valid Zod responses for all three buttons. Copy the on-page results when reporting the run.
-
-### How the tests run
-
-C uses Firebase AI Logic in `ONLY_ON_DEVICE` mode and waits for `initializeDeviceModel()` after the click. D uses `PREFER_ON_DEVICE` and can fall back while Chrome is downloading the model or when the device model is unavailable. E uses `ONLY_IN_CLOUD`. Both paths are configured for structured JSON, with a response constraint on-device and a JSON MIME type and response schema in the cloud. Diagnostics displays the SDK's inference source and checks the response with Zod. `VITE_CLOUD_MODEL` defaults to `gemini-3.5-flash-lite` when left blank. [Firebase inference options](https://firebase.google.com/docs/ai-logic/hybrid/web/configuration-options) · [Structured output](https://firebase.google.com/docs/ai-logic/hybrid/web/generate-structured-output)
-
-After the clause extraction update, C and D returned both sample rules on-device without using the pattern fallback. E passed with both rules in the cloud. C and D send one clause at a time. Each response is checked with Zod, and each rule's quote is checked against its own clause. The fallback fills explicitly required character classes missing from the verified model rules, keeps the original wording, and marks its source as `pattern`. E sends the full sample in one cloud call.
-
-## Deterministic comparison
-
-The core parses HTML in an inert document, collects instruction snippets, and reads validation attributes directly. Setting a field's value in code and calling `checkValidity()` can miss length violations because the browser checks those conditions after user edits. [HTML form control infrastructure](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fe-maxlength)
-
-The comparator consumes validated stated rules and reports contradictions, HTML rules missing from the copy, stated rules missing HTML enforcement, and rules that need manual review. A quote check retains the original wording and discards model rules whose type, bounds, or values lack support in their own quote. Before reporting an undocumented constraint, the comparator checks labels and help text for explicit instructions such as ranges, international phone examples, and file types or limits. The fixture tests cover signup, parcel, document upload, and matching copy and constraints. Reports are available through the Markdown and JSON builders.
-
-## Commands
-
-| Command | Purpose |
+| Finding | Example |
 | --- | --- |
-| `npm run dev` | Serve both pages at `http://localhost:5173` |
-| `npm test` | Run the offline diagnostics and deterministic core tests |
-| `npm run typecheck` | Check TypeScript |
-| `npm run check:words` | Check project wording |
-| `npm run build` | Build the two pages |
-| `npm run verify` | Run type checks, tests, wording check, and build |
+| Contradiction | The password help says 12–20 characters, but the HTML allows 8–16. |
+| Enforced but not mentioned | The HTML limits a code to 10 characters, and its label and help text give no limit. |
+| Mentioned but not enforced | The password instructions require a digit, and the HTML accepts a password with no digits. |
+| Needs manual review | The upload instructions say 5 MB per file. Check that limit in application or server code. |
 
-## Limits
+## Set up and run
 
-The diagnostics page exercises one English sample. The model can miss or misread rules. The local download depends on Chrome's Prompt API and device eligibility. Tests validate the wiring with mocked model calls. Use Diagnostics in the target Chrome profile to verify live model results.
+1. Install Node.js 24 with npm. Run `npm ci` from the project folder.
+2. For live inference, open your Firebase project's **AI Logic** setup, choose **Gemini Developer API**, and register a web app. Copy `.env.example` to `.env.local` and fill in the web app config. For local testing, set `VITE_APPCHECK_PROVIDER=debug`. Keep `.env.local` out of Git. [Firebase setup](https://firebase.google.com/docs/ai-logic/get-started)
+3. Set up App Check for the web app and enforce it for Firebase AI Logic. Start the dev server with `npm run dev` and open the app. In Chrome DevTools, find the App Check debug token and register it under **App Check → Apps → Manage debug tokens**. Keep the token private and reload after registering it. Restart Vite after editing `.env.local`. [App Check debug provider](https://firebase.google.com/docs/app-check/web/debug-provider)
+4. Open FormCandor in Chrome, choose a sample or paste a form's outer HTML, and click **Analyze form**. Click a finding to highlight its field. **Copy report** copies Markdown and **Download JSON** saves the findings and any field validation diagnostics. [Local app](http://localhost:5173/)
 
-Comparison covers static HTML and a limited set of pattern shapes. JavaScript and server validation require separate review. HTML cannot enforce file size, and its file type attribute configures the picker filter.
+You can use the app without Firebase configuration for HTML checks. For a repeatable sample run, select a sample and check **Replay saved results for this sample**. Replay uses saved, quote-checked model output and makes no live model calls.
 
-## Built during the submission period
+### Enable Chrome on-device AI
 
-Built the Vite and strict TypeScript scaffold, browser diagnostics, Firebase AI Logic wiring, HTML extraction, deterministic comparison, the analyzer and sanitized preview, sample replay, report exports, and offline tests. The project uses Firebase, Zod, DOMPurify, Vitest, jsdom, tsx, and an AI coding assistant.
+1. Use Chrome Desktop 139 or later and check for updates in `chrome://settings/help`. Gemini Nano needs a supported device, at least 22 GB of free disk space for the Chrome profile, and a connection for the first download. Check the current memory, processor, and download requirements. [Chrome hardware requirements](https://developer.chrome.com/docs/ai/prompt-api#review_the_hardware_requirements)
+2. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, set it to **Enabled** if present, and relaunch Chrome. [Firebase setup for Chrome](https://firebase.google.com/docs/ai-logic/hybrid/web/get-started)
+3. In a regular Chrome window, open **Diagnostics** and click **A · Check Chrome**. If the model is downloadable or downloading, click **B · Prepare on-device model** and wait for the download. Use `chrome://on-device-internals` to check its status. [Local Diagnostics](http://localhost:5173/spike.html)
+4. With App Check configured, run **C · On-device structured test**, **D · Hybrid test**, and **E · Cloud test**. C should report `ON_DEVICE`, E should report `IN_CLOUD`, and D reports the path used for each clause. Check **Sample coverage: Pass** and the Zod result for each test.
 
-## License
+### Privacy
 
-MIT · Toyyib Olamilekan
+Form HTML is parsed and previewed in your browser. When Gemini Nano is available and used, the form HTML and instruction text stay on-device. Cloud fallback sends the instruction clauses needed to extract rules. Those clauses can include text from labels and help text, so review what you paste if the form contains sensitive information. Replay and HTML-only checks keep that text local.
+
+## Tests
+
+| Command | What it runs |
+| --- | --- |
+| `npm test` | 126 tests across 16 files, including the analyzer, Diagnostics, and the four sample forms |
+| `npm run typecheck` | TypeScript checks |
+| `npm run check:words` | Project wording check |
+| `npm run build` | Production build for the analyzer and Diagnostics |
+| `npm run verify` | Type checks, all tests, the wording check, and the production build |
+
+The sample checks expect 4 findings for **Signup password**, 3 for **Phone and postal code**, 4 for **File upload**, and 0 for **Clean request form**. Automated tests run offline with mocked model calls. Use Diagnostics in the Chrome profile you plan to use for live inference.
+
+## Known limits
+
+- FormCandor works with static HTML, English instructions, and a limited set of HTML pattern shapes. JavaScript, server-side rules, and business logic need separate review.
+- A file input's `accept` attribute guides the picker. Check file types and sizes on the server.
+- A model may miss a rule. Quote checks and deterministic rules cover supported cases. If a model request reaches its 60-second deadline, FormCandor keeps completed fields and finishes with HTML checks.
+
+## License and author
+
+[MIT License](LICENSE). Built by Toyyib Olamilekan.

@@ -1,3 +1,4 @@
+import type { FieldAnalysis } from "../analysis";
 import type { Finding } from "../compare/comparator";
 
 function escapeMarkdown(text: string): string {
@@ -22,6 +23,18 @@ export function buildMarkdownReport(findings: readonly Finding[]): string {
   return `# FormCandor report\n\n${body}\n`;
 }
 
-export function buildJsonReport(findings: readonly Finding[]): string {
-  return `${JSON.stringify({ findings }, null, 2)}\n`;
+export function buildJsonReport(
+  findings: readonly Finding[],
+  fields: readonly FieldAnalysis[] = [],
+): string {
+  const diagnostics = fields
+    .filter(({ status }) => status === "model_output_invalid")
+    .map(({ field, status, detail, inferenceSources }) => ({
+      fieldId: field.fieldId,
+      status,
+      reason: detail,
+      inferenceSources,
+    }));
+  const report = { findings, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
+  return `${JSON.stringify(report, null, 2)}\n`;
 }

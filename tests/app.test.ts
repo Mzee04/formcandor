@@ -66,6 +66,12 @@ it("runs replay with no Firebase calls, highlights a field, and copies and downl
     Reflect.deleteProperty(navigator, "clipboard");
   }
 
+  const report = await downloadJsonReport();
+  expect(report.findings).toContainEqual(expect.objectContaining({ suggestedFix: fix }));
+  expect(report).not.toHaveProperty("diagnostics");
+});
+
+async function downloadJsonReport() {
   const createObjectURL = vi.fn().mockReturnValue("blob:formcandor");
   const revokeObjectURL = vi.fn();
   const create = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
@@ -84,16 +90,16 @@ it("runs replay with no Firebase calls, highlights a field, and copies and downl
       reader.onerror = reject;
       reader.readAsText(blob);
     });
-    expect(JSON.parse(text).findings).toContainEqual(expect.objectContaining({ suggestedFix: fix }));
     expect(click).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:formcandor"));
+    return JSON.parse(text);
   } finally {
     if (create) Object.defineProperty(URL, "createObjectURL", create);
     else Reflect.deleteProperty(URL, "createObjectURL");
     if (revoke) Object.defineProperty(URL, "revokeObjectURL", revoke);
     else Reflect.deleteProperty(URL, "revokeObjectURL");
   }
-});
+}
 
 it("turns replay off when editing a sample and prints the HTML-only state when unconfigured", async () => {
   await import("../src/main");
@@ -110,7 +116,7 @@ it("turns replay off when editing a sample and prints the HTML-only state when u
   expect(engines.createExtractor).not.toHaveBeenCalled();
 });
 
-it("prepares live inference from Analyze and displays a field's invalid result after one retry", async () => {
+it("prepares live inference from Analyze and uses HTML checks after one invalid-output retry", async () => {
   engines.setup.mockReturnValue({ mode: "debug", app: {} });
   const prepare = vi.fn().mockResolvedValue(undefined);
   const extract = vi.fn().mockResolvedValue({ text: "{", inferenceSource: "ON_DEVICE" });
@@ -120,11 +126,41 @@ it("prepares live inference from Analyze and displays a field's invalid result a
   pasteHtml('<label>Code<input id="code" maxlength="10"></label>');
   element("analyze").click();
 
-  await vi.waitFor(() => expect(element("findings").textContent).toContain("model_output_invalid"));
+  await vi.waitFor(() => expect(element("findings").textContent)
+    .toContain("On-device (Gemini Nano) · HTML checks used for this field"));
   expect(prepare).toHaveBeenCalledBefore(extract);
   expect(extract).toHaveBeenCalledTimes(2);
   expect(element("inference-summary").textContent).toContain("On-device (Gemini Nano): 1 field");
   expect(element("findings").textContent).toContain("Suggested fix");
+});
+
+it("shows a neutral note for an invalid field without findings and keeps the reason in JSON", async () => {
+  engines.setup.mockReturnValue({ mode: "debug", app: {} });
+  const extract = vi.fn().mockResolvedValue({ text: "{", inferenceSource: "ON_DEVICE" });
+  engines.createExtractor.mockReturnValue({ prepare: vi.fn().mockResolvedValue(undefined), extract });
+
+  await import("../src/main");
+  pasteHtml('<label>Name<input id="name"></label>');
+  element("analyze").click();
+
+  const findings = element("findings");
+  await vi.waitFor(() => expect(findings.textContent).toContain("No findings"));
+  expect(findings.querySelector<HTMLDetailsElement>(".field-details")?.open).toBe(true);
+  const note = findings.querySelector(".field-source");
+  expect(note?.textContent).toBe("On-device (Gemini Nano) · HTML checks used for this field");
+  expect(note?.hasAttribute("title")).toBe(false);
+  expect(findings.querySelector(".field-problem")).toBeNull();
+  expect(findings.innerHTML).not.toMatch(/model_output_invalid|Invalid JSON/i);
+
+  expect(await downloadJsonReport()).toEqual({
+    findings: [],
+    diagnostics: [{
+      fieldId: "name",
+      status: "model_output_invalid",
+      reason: expect.stringContaining("Invalid JSON"),
+      inferenceSources: ["ON_DEVICE", "ON_DEVICE"],
+    }],
+  });
 });
 
 it("shows the discarded-rule count when the quote gives no evidence for the numeric value", async () => {

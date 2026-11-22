@@ -211,7 +211,7 @@ export function mountAnalyzer() {
 
   download.addEventListener("click", () => {
     if (!report) return;
-    const file = new Blob([buildJsonReport(report.findings)], { type: "application/json" });
+    const file = new Blob([buildJsonReport(report.findings, report.fields)], { type: "application/json" });
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
