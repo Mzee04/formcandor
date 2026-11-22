@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import analyzerHtml from "../index.html?raw";
+import { MODEL_REQUEST_TIMEOUT_MS } from "../src/ai/request-deadline";
 
 const engines = vi.hoisted(() => ({
   setup: vi.fn(),
@@ -139,4 +140,41 @@ it("shows the discarded-rule count when the quote gives no evidence for the nume
   element("analyze").click();
   await vi.waitFor(() => expect(element("analysis-status").textContent).toContain("1 model rule discarded"));
   expect(element("findings").textContent).toContain("No findings");
+});
+
+it("shows a timeout, enables reports, and starts a fresh model on the next analysis", async () => {
+  vi.useFakeTimers();
+  try {
+    let lateResponse!: (value: unknown) => void;
+    const firstExtract = vi.fn().mockReturnValue(new Promise((resolve) => { lateResponse = resolve; }));
+    const secondExtract = vi.fn().mockResolvedValue({ text: '{"rules":[]}', inferenceSource: "ON_DEVICE" });
+    engines.setup.mockReturnValue({ mode: "debug", app: {} });
+    engines.createExtractor
+      .mockReturnValueOnce({ prepare: vi.fn().mockReturnValue(new Promise(() => {})), extract: firstExtract })
+      .mockReturnValueOnce({ prepare: vi.fn().mockResolvedValue(undefined), extract: secondExtract });
+    await import("../src/main");
+    pasteHtml('<label>Field<input id="field" maxlength="10"></label>');
+    const analyze = element<HTMLButtonElement>("analyze");
+    analyze.click();
+
+    expect(analyze.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(MODEL_REQUEST_TIMEOUT_MS);
+    expect(analyze.disabled).toBe(false);
+    expect(element<HTMLButtonElement>("copy-report").disabled).toBe(false);
+    expect(element("analysis-status").textContent).toContain("Model request timed out after 60 seconds");
+    expect(element("findings").textContent).toContain("Enforced but not mentioned");
+
+    lateResponse({ text: '{"rules":[]}', inferenceSource: "IN_CLOUD" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(element("analysis-status").textContent).toContain("Model request timed out");
+
+    analyze.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engines.createExtractor).toHaveBeenCalledTimes(2);
+    expect(secondExtract).toHaveBeenCalledOnce();
+    expect(element("inference-summary").textContent).toContain("On-device (Gemini Nano)");
+    expect(element("analysis-status").textContent).not.toContain("timed out");
+  } finally {
+    vi.useRealTimers();
+  }
 });

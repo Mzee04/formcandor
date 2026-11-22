@@ -33,7 +33,7 @@ export function mountDiagnostics(): void {
 
   async function clauseResultText(model: GenerativeModel): Promise<string> {
     const { results, rules, droppedCount } = await extractClauseRules(
-      sampleInstruction, (prompt) => runRulesPrompt(model, prompt),
+      sampleInstruction, (prompt, signal) => runRulesPrompt(model, prompt, signal),
     );
     const sources = [...new Set(results.map(({ response }) => response.inferenceSource))];
     const inferenceSource = sources.length > 1 ? `MIXED (${sources.join(", ")})` : sources[0] ?? "UNREPORTED";

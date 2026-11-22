@@ -3,6 +3,7 @@ import { characterKinds, requiredCharsetClause, type StatedCharacterClass } from
 import type { RulePromptResult } from "./model";
 import { buildExtractionPrompt } from "./prompt";
 import { filterQuotedRules } from "./quotes";
+import { withModelDeadline } from "./request-deadline";
 import { parseModelText, rulesSchema, type SourcedStatedRule } from "./schema";
 
 export { splitInstructionClauses } from "../extract/clauses";
@@ -22,7 +23,7 @@ function patternCharsetRule(clause: string, covered: ReadonlySet<StatedCharacter
 
 export async function extractClauseRules(
   formText: string | readonly string[],
-  runPrompt: (prompt: string) => Promise<RulePromptResult>,
+  runPrompt: (prompt: string, signal: AbortSignal) => Promise<RulePromptResult>,
   retryInvalid = false,
 ) {
   const results = [];
@@ -32,10 +33,12 @@ export async function extractClauseRules(
 
   for (const clause of snippets.flatMap(splitInstructionClauses)) {
     const prompt = buildExtractionPrompt(clause);
-    let response = await runPrompt(prompt);
+    let response = await withModelDeadline((signal) => runPrompt(prompt, signal));
     let parsed = parseModelText(response.text);
     if (!parsed.ok && retryInvalid) {
-      response = await runPrompt("Return only JSON that follows the response schema.\n" + prompt);
+      response = await withModelDeadline((signal) =>
+        runPrompt("Return only JSON that follows the response schema.\n" + prompt, signal),
+      );
       parsed = parseModelText(response.text);
     }
     const quoted = filterQuotedRules(parsed.ok ? parsed.rules : [], [clause]);

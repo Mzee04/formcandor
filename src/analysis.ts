@@ -1,6 +1,7 @@
 import { extractClauseRules } from "./ai/clauses";
 import type { RuleExtractor, RulePromptResult } from "./ai/model";
 import { filterQuotedRules } from "./ai/quotes";
+import { ModelRequestTimeoutError } from "./ai/request-deadline";
 import { rulesSchema, type SourcedStatedRule } from "./ai/schema";
 import { isEditable } from "./compare/attributes";
 import { compareFields, type Finding } from "./compare/comparator";
@@ -14,7 +15,7 @@ export type AnalysisEngine =
 
 export interface FieldAnalysis {
   field: FieldRecord;
-  status: "complete" | "html_only" | "replay" | "model_output_invalid" | "model_request_failed";
+  status: "complete" | "html_only" | "replay" | "model_output_invalid" | "model_request_failed" | "model_request_timed_out";
   inferenceSources: RulePromptResult["inferenceSource"][];
   droppedCount: number;
   detail?: string;
@@ -34,6 +35,7 @@ export async function analyzeFields(
 ): Promise<Analysis> {
   const outcomes: FieldAnalysis[] = [];
   const rulesByField = new Map<string, readonly SourcedStatedRule[]>();
+  let timedOut = false;
 
   for (const field of fields) {
     const outcome: FieldAnalysis = { field, status: "html_only", inferenceSources: [], droppedCount: 0 };
@@ -50,10 +52,11 @@ export async function analyzeFields(
         outcome.status = "model_output_invalid";
         outcome.detail = "The saved rules for this field did not pass validation.";
       }
-    } else if (isEditable(field) && engine.mode === "live" && snippets.length > 0) {
+    } else if (!timedOut && isEditable(field) && engine.mode === "live" && snippets.length > 0) {
       try {
-        const result = await extractClauseRules(snippets, async (prompt) => {
-          const response = await engine.extractor.extract(prompt);
+        const result = await extractClauseRules(snippets, async (prompt, signal) => {
+          const response = await engine.extractor.extract(prompt, signal);
+          signal.throwIfAborted();
           outcome.inferenceSources.push(response.inferenceSource);
           return response;
         }, true);
@@ -64,8 +67,14 @@ export async function analyzeFields(
         const uniqueRules = new Map(result.rules.map((rule) => [JSON.stringify(rule), rule]));
         rulesByField.set(field.fieldId, [...uniqueRules.values()]);
       } catch (error) {
-        outcome.status = "model_request_failed";
-        outcome.detail = describeError(error);
+        if (error instanceof ModelRequestTimeoutError) {
+          timedOut = true;
+          outcome.status = "model_request_timed_out";
+          outcome.detail = error.message;
+        } else {
+          outcome.status = "model_request_failed";
+          outcome.detail = describeError(error);
+        }
       }
     }
 

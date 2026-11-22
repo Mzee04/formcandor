@@ -5,10 +5,12 @@ import {
   InferenceSource,
   GoogleAIBackend,
   type GenerativeModel,
+  type HybridParams,
 } from "firebase/ai";
 import type { FirebaseApp } from "firebase/app";
 import { afterEach, expect, it, vi } from "vitest";
-import { createRulesModel, runRulesPrompt } from "../src/ai/model";
+import { createFirebaseRuleExtractor, createRulesModel, runRulesPrompt } from "../src/ai/model";
+import { MODEL_REQUEST_TIMEOUT_MS, ModelRequestTimeoutError, withModelDeadline } from "../src/ai/request-deadline";
 import { firebaseRulesSchema } from "../src/ai/schema";
 
 vi.mock("firebase/ai", async (importActual) => ({
@@ -56,5 +58,31 @@ it.each([
   const model = { generateContent } as unknown as GenerativeModel;
   const result = await runRulesPrompt(model, "test prompt");
   expect(result).toEqual({ text: '{"rules":[]}', inferenceSource: label });
-  expect(generateContent).toHaveBeenCalledWith("test prompt");
+  expect(generateContent).toHaveBeenCalledWith("test prompt", { signal: expect.any(AbortSignal) });
+});
+
+it("ends a stalled model call and aborts both the request and the Chrome session", async () => {
+  vi.useFakeTimers();
+  try {
+    const generateContent = vi.fn().mockReturnValue(new Promise(() => {}));
+    vi.mocked(getGenerativeModel).mockReturnValue({ generateContent } as unknown as GenerativeModel);
+    const extractor = createFirebaseRuleExtractor({} as FirebaseApp);
+    const params = vi.mocked(getGenerativeModel).mock.lastCall![1] as HybridParams;
+    const sessionSignal = params.onDeviceParams?.createOptions?.signal;
+    expect(sessionSignal?.aborted).toBe(false);
+
+    const pending = withModelDeadline((signal) => extractor.extract("test prompt", signal));
+    const failure = expect(pending).rejects.toBeInstanceOf(ModelRequestTimeoutError);
+    const requestSignal = generateContent.mock.lastCall![1].signal as AbortSignal;
+    await vi.advanceTimersByTimeAsync(MODEL_REQUEST_TIMEOUT_MS - 1);
+    expect(requestSignal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await failure;
+    expect(requestSignal.aborted).toBe(true);
+    expect(sessionSignal?.aborted).toBe(true);
+  } finally {
+    vi.mocked(getGenerativeModel).mockReset();
+    vi.useRealTimers();
+  }
 });

@@ -15,10 +15,16 @@ function titledLine(label: string, value: string) {
   return paragraph;
 }
 
+const requestProblems: Partial<Record<FieldAnalysis["status"], string>> = {
+  model_output_invalid: "Model output invalid · model_output_invalid",
+  model_request_failed: "Model request failed",
+  model_request_timed_out: "Model request timed out",
+};
+
 function statusForField(analysis: FieldAnalysis) {
   const status = textElement("p", "field-source", inferenceLabel(analysis));
-  if (analysis.status === "model_output_invalid" || analysis.status === "model_request_failed") {
-    const problem = analysis.status === "model_output_invalid" ? "Model output invalid · model_output_invalid" : "Model request failed";
+  const problem = requestProblems[analysis.status];
+  if (problem) {
     status.append(textElement("span", "field-problem", ` · ${problem}`));
     if (analysis.detail) status.title = analysis.detail;
   }
@@ -111,7 +117,7 @@ export function showFindings(parent: HTMLElement, analysis: Analysis, onHighligh
       list.append(item);
     }
     const details = textElement("details", "field-details");
-    details.open = remaining.some(({ status }) => status === "model_output_invalid" || status === "model_request_failed");
+    details.open = remaining.some(({ status }) => requestProblems[status] !== undefined);
     details.append(textElement("summary", "", `Field details (${remaining.length})`), list);
     parent.append(details);
   }

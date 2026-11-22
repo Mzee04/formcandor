@@ -100,6 +100,7 @@ export function mountAnalyzer() {
     deviceMessage.textContent = "";
     deviceMessage.hidden = true;
     const pending = extractor.prepare((fraction) => {
+      if (live !== extractor) return;
       progress.hidden = false;
       progress.value = Math.round(fraction * 100);
       deviceMessage.textContent = `Model download: ${progress.value}%`;
@@ -108,15 +109,18 @@ export function mountAnalyzer() {
     modelPreparation = pending;
     updateControls();
     void pending.then(() => {
+      if (modelPreparation !== pending) return;
       if (!progress.hidden) {
         progress.value = 100;
         deviceMessage.textContent = "Model download: 100%";
       }
     }, (error: unknown) => {
+      if (modelPreparation !== pending) return;
       progress.hidden = true;
       deviceMessage.textContent = `On-device preparation: ${describeError(error)}`;
       deviceMessage.hidden = false;
     }).finally(() => {
+      if (modelPreparation !== pending) return;
       modelPreparation = undefined;
       void checkAvailability();
     });
@@ -172,11 +176,19 @@ export function mountAnalyzer() {
       showFindings(results, report, (id) => preview.highlight(id));
       badge.textContent = inferenceSummary(report);
       badge.hidden = false;
+      const timeout = report.fields.find(({ status }) => status === "model_request_timed_out");
+      if (timeout) {
+        live = undefined;
+        modelPreparation = undefined;
+        progress.hidden = true;
+        deviceMessage.hidden = true;
+      }
       const count = report.findings.length;
       const dropped = report.droppedCount;
       status.textContent = [
         `${count} ${count === 1 ? "finding" : "findings"} across ${parsed.fields.length} ${parsed.fields.length === 1 ? "field" : "fields"}.`,
         dropped ? `${dropped} model ${dropped === 1 ? "rule discarded" : "rules discarded"} because the quote was missing or did not support the stated values.` : "",
+        timeout ? `${timeout.detail} Showing HTML checks where model results were unavailable.` : "",
         setup.mode === "none" && engine.mode === "html_only" ? setup.reason : "",
       ].filter(Boolean).join(" ");
     } catch (error) {

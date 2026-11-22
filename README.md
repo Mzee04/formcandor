@@ -10,6 +10,8 @@ Run `npm install` and `npm run dev`, then open [FormCandor](http://localhost:517
 
 Live analysis is the default. It sends each instruction clause to Firebase AI Logic, prefers Gemini Nano on-device, and shows the inference path for each field. Cloud fallback sends the clause text to the cloud model. With missing Firebase configuration, HTML checks are available on their own.
 
+Each inference attempt has a 60-second deadline. If a request times out, analysis shows the error, keeps completed fields, and finishes with HTML checks for the remaining fields. The next analysis starts with a fresh model.
+
 To review the examples offline, select a sample and check **Replay saved results for this sample** before analyzing. Replay uses selected, quote-checked rules captured through Firebase AI Logic on-device and in the cloud for the bundled fixtures. The saved upload rules retain the stated maxima. Editing the HTML switches back to live analysis or HTML-only checks.
 
 ## Diagnostics
