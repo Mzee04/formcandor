@@ -17,7 +17,7 @@ const fixesBySample = {
   "file-upload": [
     'Set accept=".docx,.pdf" on the file input and verify file types on the server.',
     "Enforce the 5 MB limit in script or on the server.",
-    "Verify the date or age requirement on the server.",
+    "Set max to the latest eligible birth date or validate age on the server.",
   ],
   "clean-form": [],
 };
@@ -50,8 +50,8 @@ it("uses the specific missing bound in the suggested fix", () => {
 });
 
 it("gives an attribute-specific fix for HTML rules without a matching instruction", async () => {
-  const sample = samples.find(({ id }) => id === "signup-password")!;
-  const result = await analyzeFields(extractFields(sample.html), { mode: "html_only" });
+  const fields = extractFields('<label>Password *<input type="password" minlength="8" maxlength="16" required></label>');
+  const result = await analyzeFields(fields, { mode: "html_only" });
   const finding = result.findings.find(({ enforced }) => enforced[0] === 'maxlength="16"');
   expect(finding).toMatchObject({
     type: "enforced_not_mentioned",

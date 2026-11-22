@@ -40,3 +40,19 @@ it("validates values against the rule's own quote and recognizes the supported a
   expect(filtered.rules).toEqual([rules[0], rules[2], rules[4], rules[6]]);
   expect(filtered.droppedCount).toBe(5);
 });
+
+it("drops rules with the wrong type even when the quote exists", () => {
+  const { rules } = rulesSchema.parse({ rules: [
+    { kind: "other", quote: "Phone number" },
+    { kind: "file_size", quote: "One PDF file (optional)" },
+    { kind: "file_size", max: 1, quote: "Upload 1 PDF file" },
+    { kind: "file_type", quote: "One PDF file (optional)" },
+    { kind: "file_size", max: 5, unit: "MB", quote: "max 5 MB" },
+    { kind: "file_count", max: 3, quote: "up to 3 files" },
+    { kind: "length", min: 1, max: 10, quote: "Quantity (1 to 10)" },
+    { kind: "format", values: ["1 to 10"], quote: "Quantity (1 to 10)" },
+  ] });
+  const result = filterQuotedRules(rules, rules.map(({ quote }) => quote));
+  expect(result.rules).toEqual([rules[3], rules[4], rules[5]]);
+  expect(result.droppedCount).toBe(5);
+});

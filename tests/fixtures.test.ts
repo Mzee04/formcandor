@@ -83,7 +83,7 @@ it("flags the file picker mismatch and single-file limit, and distinguishes size
     ["contradiction", "high", "PDF or DOCX"],
     ["contradiction", "medium", "up to 3 files"],
     ["mentioned_not_enforced", "info", "max 5 MB"],
-    ["unverifiable", "info", "you must be 18+"],
+    ["mentioned_not_enforced", "info", "you must be 18+"],
   ]);
 });
 

@@ -110,6 +110,7 @@ export function suggestedFix(
       return "Align the input format check with the help text.";
     }
     case "other":
+      if (field.type === "date") return "Set max to the latest eligible birth date or validate age on the server.";
       return "Check the stated rule in script or on the server.";
   }
 }

@@ -1,7 +1,9 @@
 import { characterKinds, requiredCharsetClause, type StatedCharacterClass } from "../ai/character-classes";
 import type { SourcedStatedRule } from "../ai/schema";
 import { splitInstructionClauses } from "../extract/clauses";
+import { internationalExample, minimumAge } from "../extract/rule-syntax";
 import type { FieldRecord } from "../extract/dom";
+import { rulesWithCopyEvidence } from "./copy-rules";
 import { normalizedTypes } from "./file-types";
 import { suggestedFix } from "./fixes";
 import { analyzePattern } from "./pattern";
@@ -81,9 +83,11 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
       const maxlength = numberAttribute(value("maxlength"));
       const truncation = isLength && field.type === "password" && maxlength !== undefined
         && rule.max !== undefined && rule.max > maxlength;
-      add("contradiction", rule, names, truncation
+      const differences = different.map(({ name, expected, actual }) => `${name} is ${actual} in HTML and ${expected} in the copy`);
+      add("contradiction", rule, label === "numeric range" ? different.map(({ name }) => name) : names, truncation
         ? "The length bounds disagree, and longer passwords may be silently cut off."
-        : `The stated ${label} differs from the HTML bounds.`, truncation ? "high" : "medium",
+        : label === "numeric range" ? `${differences.join(", ")}.` : `The stated ${label} differs from the HTML bounds.`,
+      truncation ? "high" : "medium",
       [...different.map(({ name }) => name), ...(usedPattern ? ["pattern" as const] : [])]);
     }
     const missing = requested.filter(({ actual }) => actual === undefined);
@@ -153,7 +157,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
     add("mentioned_not_enforced", requiredness, [], "The copy marks the field as required, and the control has no HTML required check.");
   }
 
-  for (const rule of stated) {
+  for (const rule of rulesWithCopyEvidence(field, stated)) {
     switch (rule.kind) {
       case "length": {
         if (!lengthTypes.has(field.type)) break;
@@ -230,10 +234,12 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         break;
       }
       case "file_size":
+        if (field.type !== "file") break;
         add("mentioned_not_enforced", rule, [],
           "HTML cannot enforce file size. Script or server validation may enforce the stated limit.", "info");
         break;
       case "charset": {
+        if (!lengthTypes.has(field.type)) break;
         const classes = characterKinds(rule.values);
         if (hasPattern) compareCharacterSet(rule, classes, true);
         else if (classes.size > 0) {
@@ -244,9 +250,10 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         break;
       }
       case "format": {
+        if (!lengthTypes.has(field.type)) break;
         const tokens = (rule.values ?? []).map((token) => token.trim().toLowerCase());
         const native = tokens.find((token) => /^(?:email|e-mail|url)(?: address)?$/.test(token))?.replace(/ address$|-/g, "");
-        const phoneExample = rule.quote.match(/\+\d(?:[\d ()-]*\d)?/)?.[0];
+        const phoneExample = rule.quote.match(internationalExample)?.[0];
         const plus = tokens.some((token) => /^(?:leading[ _-]plus|plus|\+)$/.test(token))
           || Boolean(phoneExample && (field.type === "tel" || tokens.includes("phone")));
         const classes = characterKinds(tokens);
@@ -265,7 +272,7 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
               tooShort && "the example exceeds the HTML length limit",
             ].filter(Boolean);
             add("contradiction", rule, ["pattern", ...(maxLengthTooShort ? ["maxlength" as const] : [])],
-              `The international number conflicts with the HTML constraints because ${conflicts.join(" and ")}.`);
+              `The international number conflicts with the HTML constraints because ${conflicts.join(" and ")}.`, "high");
           } else {
             add(hasPattern ? "unverifiable" : "mentioned_not_enforced", rule, ["pattern", "type"],
               "Verify that the stated international phone format is enforced.", hasPattern ? "info" : "medium");
@@ -286,10 +293,13 @@ export function compareField(field: FieldRecord, stated: readonly SourcedStatedR
         break;
       }
       case "other":
-        if (field.type === "date" && /\b(?:age|aged|years? old)\b|\b\d+\s*\+/i.test(rule.quote)) {
-          mentioned.add("min");
+        if (field.type === "date" && minimumAge.test(rule.quote)) {
           mentioned.add("max");
-          add("unverifiable", rule, ["min", "max"], "An age limit cannot be compared to a fixed HTML date without a reference date.", "info");
+          if (byAttribute.has("max")) {
+            add("unverifiable", rule, ["max"], "Verify that the fixed maximum date matches the age requirement on the submission date.", "info");
+          } else {
+            add("mentioned_not_enforced", rule, ["max"], "The copy states an age limit and the date input has no maximum date.", "info");
+          }
         } else {
           add("unverifiable", rule, [], "The instruction needs manual review against the form behavior.", "info");
         }

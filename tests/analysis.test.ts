@@ -54,7 +54,7 @@ it("marks two invalid responses and continues to the next field", async () => {
   expect(result.fields.map(({ status }) => status)).toEqual(["model_output_invalid", "complete"]);
   expect(result.fields[0].detail).toContain("Invalid schema");
   expect(result.findings.map(({ type }) => type)).toEqual([
-    "contradiction", "enforced_not_mentioned", "enforced_not_mentioned",
+    "contradiction",
   ]);
 });
 
@@ -66,13 +66,16 @@ it("counts quotes absent from the field and isolates a request failure", async (
   expect(result.droppedCount).toBe(1);
   expect(result.fields.map(({ status }) => status)).toEqual(["complete", "model_request_failed"]);
   expect(result.findings.map(({ type }) => type)).toEqual([
-    "contradiction", "enforced_not_mentioned", "enforced_not_mentioned",
+    "contradiction",
   ]);
 });
 
 it("still checks HTML attributes when Firebase is absent", async () => {
-  const result = await analyzeFields(fields(), { mode: "html_only" });
-  expect(result.findings).toHaveLength(3);
+  const bareControl = extractFields('<input id="bare" maxlength="8">')[0];
+  const result = await analyzeFields([...fields(), bareControl], { mode: "html_only" });
+  expect(result.findings.map(({ fieldId, type }) => [fieldId, type])).toEqual([
+    ["feedback", "contradiction"], ["bare", "enforced_not_mentioned"],
+  ]);
   expect(result.fields.every(({ inferenceSources }) => inferenceSources.length === 0)).toBe(true);
   expect(inferenceSummary(result)).toContain("AI not configured");
 });
@@ -94,7 +97,7 @@ it("finishes with HTML checks when the first SDK request never settles", async (
     expect(result.fields.map(({ status }) => status)).toEqual(["model_request_timed_out", "html_only"]);
     expect(result.fields[0].detail).toBe("Model request timed out after 60 seconds.");
     expect(result.findings.map(({ type }) => type)).toEqual([
-      "contradiction", "enforced_not_mentioned", "enforced_not_mentioned",
+      "contradiction",
     ]);
   } finally {
     vi.useRealTimers();

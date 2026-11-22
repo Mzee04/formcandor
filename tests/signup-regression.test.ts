@@ -17,19 +17,19 @@ it.each([
   {
     label: "partial charset",
     charset: [{ kind: "charset", values: ["digit"], quote: "at least one number" }],
-    drops: 2,
+    drops: 4,
     symbolSource: "pattern",
   },
   {
     label: "complete charset with a short quote",
     charset: [{ kind: "charset", values: ["digit", "symbol"], quote: "number and one symbol" }],
-    drops: 2,
+    drops: 4,
     symbolSource: undefined,
   },
   {
     label: "charset with an unsupported class",
     charset: [{ kind: "charset", values: ["digit", "uppercase_letter"], quote: "at least one number and one symbol" }],
-    drops: 3,
+    drops: 5,
     symbolSource: "pattern",
   },
 ])("keeps only the four intended signup findings from $label", async ({ charset, drops, symbolSource }) => {
@@ -46,7 +46,7 @@ it.each([
 
   expect(result.droppedCount).toBe(drops);
   expect(result.fields.filter(({ droppedCount }) => droppedCount > 0).map(({ field }) => field.fieldId))
-    .toEqual(drops === 3 ? ["password", "confirm-password", "middle-name"] : ["confirm-password", "middle-name"]);
+    .toEqual(["password", "confirm-password", "middle-name"]);
   expect(result.findings.map(({ fieldId, type, severity }) => [fieldId, type, severity])).toEqual([
     ["password", "contradiction", "high"],
     ["middle-name", "contradiction", "high"],

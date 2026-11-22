@@ -40,7 +40,7 @@ After the clause extraction update, C and D returned both sample rules on-device
 
 The core parses HTML in an inert document, collects instruction snippets, and reads validation attributes directly. Setting a field's value in code and calling `checkValidity()` can miss length violations because the browser checks those conditions after user edits. [HTML form control infrastructure](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fe-maxlength)
 
-The comparator consumes validated stated rules and reports contradictions, HTML rules missing from the copy, stated rules missing HTML enforcement, and rules that need manual review. A quote check retains the original wording and discards model rules whose bounds or values lack support in their own quote. The comparator reads required and optional markers directly from labels and help text. The fixture tests cover signup, parcel, document upload, and matching copy and constraints. Reports are available through the Markdown and JSON builders.
+The comparator consumes validated stated rules and reports contradictions, HTML rules missing from the copy, stated rules missing HTML enforcement, and rules that need manual review. A quote check retains the original wording and discards model rules whose type, bounds, or values lack support in their own quote. Before reporting an undocumented constraint, the comparator checks labels and help text for explicit instructions such as ranges, international phone examples, and file types or limits. The fixture tests cover signup, parcel, document upload, and matching copy and constraints. Reports are available through the Markdown and JSON builders.
 
 ## Commands
 
