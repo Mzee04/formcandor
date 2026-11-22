@@ -8,7 +8,7 @@ A form can clearly tell someone what to enter and still reject that answer. A pa
 
 ## What it does
 
-Paste a form's HTML or choose a sample. FormCandor compares the labels and help text with browser constraints. Each finding shows what the form says, what the HTML enforces, and a suggested fix. You can click a finding to highlight its field, copy a Markdown report, or download JSON. Saved sample results can be replayed offline.
+Paste a form's HTML or choose a sample. FormCandor compares the labels and help text with browser constraints. Each finding shows what the form says, what the HTML enforces, and a suggested fix. You can click a finding to highlight its field, copy a Markdown report, or download JSON. Saved sample results can be replayed offline. [Try FormCandor](https://formcandor.web.app)
 
 ## How we built it
 
@@ -32,13 +32,8 @@ Small prompts made it easier to see which instruction a model missed. An exact q
 
 ## What's next for FormCandor
 
-Expand the deterministic checks for more HTML patterns and add a way to capture a form from the page under review. Test more instruction languages against Chrome's supported model options.
+Test automatic fallback on more Chrome setups where Nano is unavailable. Build a Chrome extension that reads forms on the live page. Expand the deterministic checks for more HTML patterns and test more instruction languages against Chrome's supported model options.
 
 ## Built with
 
 Firebase AI Logic, Firebase App Check, Gemini Nano, Gemini API, Chrome Prompt API, TypeScript, Vite, Zod, DOMPurify, Vitest, jsdom, and an AI coding assistant.
-
-## Pending for submission
-
-- A public source repository, production App Check setup, and a deployed judge link. The Firebase Hosting configuration is ready.
-- The public demo video and final Devpost submission. Use the demo script and keep the video within three minutes. [Official submission rules](https://firebasehybridaihackathon.devpost.com/rules)
